@@ -1,0 +1,6 @@
+{
+  "name": "EXIF & Image Metadata Remover",
+  "description": "Inspect and strip hidden GPS location, camera details, and personal data from your photos—100% locally in your browser.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,4256 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover"
+    />
+    <title>EXIF &amp; Image Metadata Remover – Strip Photo GPS</title>
+    <meta
+      name="description"
+      content="Inspect and strip hidden GPS location, camera details, and personal EXIF metadata from JPEG, PNG, and WebP photos—100% locally in your browser."
+    />
+    <meta property="og:title" content="EXIF &amp; Image Metadata Remover – Strip Photo GPS" />
+    <meta
+      property="og:description"
+      content="Inspect and strip hidden GPS location, camera details, and personal EXIF metadata from JPEG, PNG, and WebP photos—100% locally in your browser."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="EXIF &amp; Image Metadata Remover" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="EXIF &amp; Image Metadata Remover – Strip Photo GPS" />
+    <meta
+      name="twitter:description"
+      content="Inspect and strip hidden GPS location, camera details, and personal EXIF metadata from JPEG, PNG, and WebP photos—100% locally in your browser."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "EXIF & Image Metadata Remover",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "All",
+            "description": "Inspect and strip hidden GPS location, camera details, and personal EXIF metadata from JPEG, PNG, and WebP photos—100% locally in your browser.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is EXIF Metadata and Why Can It Expose Your Home Address?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "EXIF metadata is hidden data stored inside photo files by smartphones and cameras, including GPS latitude, longitude, altitude, timestamps, and device serial numbers. Sharing unstripped photos via email, messaging, or cloud links can reveal exact home or work locations."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How Lossless Metadata Stripping Works Without Losing Photo Quality",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Instead of re-encoding pixels on a canvas, a binary ArrayBuffer parser scans JPEG markers and PNG/WebP chunks to remove only metadata segments like APP1, APP13, COM, eXIf, and tEXt while preserving the original compressed image bitstream, ICC color profile, and orientation."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which Social Media Platforms Strip EXIF Data (and Which Don't)",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Standard compressed uploads on Instagram, X (Twitter), and Facebook typically strip EXIF metadata, whereas email attachments, cloud drives, AirDrop, Slack/Discord/Telegram file uploads, WhatsApp HD/Document sends, and many self-hosted forums often preserve original metadata."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
+    <style>
+      :root {
+        --bg-canvas: #f8fafc;
+        --bg-surface: #ffffff;
+        --bg-subtle: #f1f5f9;
+        --bg-hover: #f8fafc;
+        --border-hairline: #e2e8f0;
+        --border-strong: #cbd5e1;
+        --ink-primary: #0f172a;
+        --ink-secondary: #475569;
+        --ink-muted: #64748b;
+        --accent-primary: #0f172a;
+        --accent-primary-hover: #1e293b;
+        --accent-focus: #2563eb;
+        --trust-bg: #ecfdf5;
+        --trust-border: #a7f3d0;
+        --trust-ink: #065f46;
+        --warn-bg: #fffbeb;
+        --warn-border: #fde68a;
+        --warn-ink: #92400e;
+        --danger-bg: #fef2f2;
+        --danger-border: #fecaca;
+        --danger-ink: #991b1b;
+        --radius-lg: 14px;
+        --radius-md: 10px;
+        --radius-sm: 7px;
+        --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+        --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      /* 1. Global Box-Sizing & Strict Horizontal Overflow Lock */
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 100%;
+        max-width: 100vw;
+        overflow-x: hidden;
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        -webkit-text-size-adjust: 100%;
+        background-color: var(--bg-canvas);
+        color: var(--ink-primary);
+        font-family: var(--font-sans);
+        font-size: clamp(0.9375rem, 0.9rem + 0.15vw, 1rem);
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      body {
+        padding-bottom: calc(24px + env(safe-area-inset-bottom));
+        background-image: radial-gradient(
+          ellipse 80% 42% at 50% -8%,
+          rgba(16, 185, 129, 0.07),
+          transparent
+        );
+        background-repeat: no-repeat;
+      }
+
+      img,
+      svg {
+        max-width: 100%;
+      }
+
+      /* Prevent flex/grid children, cards, and panels from causing horizontal overflow */
+      .app-shell,
+      .hero-header,
+      .upload-card,
+      .dropzone,
+      .options-bar,
+      .workspace,
+      .workspace-toolbar,
+      .workspace-grid,
+      .workspace-grid > *,
+      .panel,
+      .panel-header,
+      .file-list,
+      .file-item,
+      .file-item-top,
+      .file-info,
+      .file-item-bottom,
+      .inspector-head,
+      .inspector-file-meta,
+      .preview-row,
+      .preview-details,
+      .ba-card,
+      .ba-card > *,
+      .ba-col,
+      .inspector-tabs-bar,
+      .segmented-control,
+      .inspector-body,
+      .meta-section,
+      .table-scroll,
+      .ad-section,
+      .ad-slot,
+      .faq-section,
+      .faq-list,
+      .faq-item,
+      .app-footer {
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      /* 2. Fluid Container & Typography (Mobile-First Base: 0px - 767px) */
+      .app-shell {
+        width: 100%;
+        max-width: 1140px;
+        margin: 0 auto;
+        padding: clamp(12px, 3vw, 28px);
+      }
+
+      /* Header */
+      .hero-header {
+        text-align: center;
+        max-width: 720px;
+        margin: 0 auto clamp(18px, 3vw, 28px);
+      }
+
+      .hero-title {
+        margin: 0 0 8px;
+        font-size: clamp(1.5rem, 4vw, 2.35rem);
+        font-weight: 700;
+        letter-spacing: -0.028em;
+        line-height: 1.2;
+        color: var(--ink-primary);
+        text-wrap: balance;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+
+      .hero-subtitle {
+        margin: 0 auto 14px;
+        font-size: clamp(0.875rem, 1.4vw, 0.975rem);
+        line-height: 1.55;
+        color: var(--ink-secondary);
+        max-width: 60ch;
+      }
+
+      .trust-pill {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        background-color: var(--trust-bg);
+        border: 1px solid var(--trust-border);
+        color: var(--trust-ink);
+        font-size: clamp(0.75rem, 1.2vw, 0.8125rem);
+        font-weight: 600;
+        letter-spacing: -0.005em;
+        line-height: 1.35;
+        text-align: center;
+      }
+
+      /* Upload & Options Card */
+      .upload-card {
+        width: 100%;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-sm);
+        padding: clamp(12px, 2.5vw, 20px);
+        margin-bottom: 18px;
+      }
+
+      .dropzone {
+        position: relative;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 24px 16px;
+        border: 1.5px dashed var(--border-strong);
+        border-radius: var(--radius-md);
+        background-color: #fbfcfd;
+        cursor: pointer;
+        touch-action: manipulation;
+        transition:
+          border-color 160ms var(--ease-out),
+          background-color 160ms var(--ease-out),
+          transform 160ms var(--ease-out);
+        outline: none;
+      }
+
+      .dropzone:hover {
+        border-color: #94a3b8;
+        background-color: #f8fafc;
+      }
+
+      .dropzone:focus-visible {
+        border-color: var(--accent-focus);
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+      }
+
+      .dropzone.is-dragover {
+        border-color: var(--accent-focus);
+        border-style: solid;
+        background-color: #eff6ff;
+      }
+
+      .dropzone-compact {
+        padding: 18px 14px;
+      }
+
+      .dropzone-icon-wrap {
+        width: 42px;
+        height: 42px;
+        border-radius: 10px;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 10px;
+        color: var(--ink-primary);
+        box-shadow: var(--shadow-sm);
+      }
+
+      .dropzone-title {
+        margin: 0 0 4px;
+        font-size: clamp(0.9375rem, 1.4vw, 1rem);
+        font-weight: 600;
+        color: var(--ink-primary);
+        letter-spacing: -0.01em;
+      }
+
+      .dropzone-desc {
+        margin: 0 0 14px;
+        font-size: 13px;
+        color: var(--ink-muted);
+      }
+
+      .dropzone-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+        width: 100%;
+      }
+
+      /* Touch-Friendly Buttons (min-height: 44px everywhere) */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        min-height: 44px;
+        padding: 10px 16px;
+        border-radius: 8px;
+        font-family: var(--font-sans);
+        font-size: 13.5px;
+        font-weight: 600;
+        line-height: 1.25;
+        text-align: center;
+        white-space: nowrap;
+        flex-shrink: 0;
+        max-width: 100%;
+        cursor: pointer;
+        touch-action: manipulation;
+        border: 1px solid transparent;
+        transition:
+          background-color 150ms var(--ease-out),
+          border-color 150ms var(--ease-out),
+          color 150ms var(--ease-out),
+          transform 120ms var(--ease-out);
+      }
+
+      .btn:focus-visible {
+        outline: 2px solid var(--accent-focus);
+        outline-offset: 2px;
+      }
+
+      .btn:active {
+        transform: translateY(1px);
+      }
+
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        transform: none;
+      }
+
+      .btn-primary {
+        background-color: var(--accent-primary);
+        color: #ffffff;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background-color: var(--accent-primary-hover);
+      }
+
+      .btn-teal {
+        background-color: #0d9488;
+        color: #ffffff;
+        border-color: #0f766e;
+      }
+
+      .btn-teal:hover:not(:disabled) {
+        background-color: #0f766e;
+      }
+
+      .btn-secondary {
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        border-color: var(--border-strong);
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background-color: var(--bg-subtle);
+        border-color: #94a3b8;
+      }
+
+      .btn-ghost {
+        background-color: transparent;
+        color: var(--ink-secondary);
+        padding: 10px 12px;
+        min-height: 44px;
+      }
+
+      .btn-ghost:hover:not(:disabled) {
+        background-color: var(--bg-subtle);
+        color: var(--ink-primary);
+      }
+
+      .btn-sm {
+        min-height: 44px;
+        padding: 9px 14px;
+        font-size: 13px;
+      }
+
+      .dropzone-actions .btn {
+        width: 100%;
+        min-height: 46px;
+      }
+
+      /* Option Row & Toggle Switch */
+      .options-bar {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+        padding-top: 14px;
+        margin-top: 14px;
+        border-top: 1px solid var(--border-hairline);
+      }
+
+      .toggle-label {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 44px;
+        cursor: pointer;
+        user-select: none;
+        touch-action: manipulation;
+        width: 100%;
+      }
+
+      .toggle-input {
+        position: absolute;
+        opacity: 0;
+        width: 1px;
+        height: 1px;
+        pointer-events: none;
+      }
+
+      .toggle-track {
+        position: relative;
+        width: 44px;
+        height: 24px;
+        flex-shrink: 0;
+        border-radius: 999px;
+        background-color: #cbd5e1;
+        transition: background-color 160ms var(--ease-out);
+      }
+
+      .toggle-thumb {
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background-color: #ffffff;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+        transition: transform 160ms var(--ease-out);
+      }
+
+      .toggle-input:checked + .toggle-track {
+        background-color: #059669;
+      }
+
+      .toggle-input:checked + .toggle-track .toggle-thumb {
+        transform: translateX(20px);
+      }
+
+      .toggle-input:focus-visible + .toggle-track {
+        outline: 2px solid var(--accent-focus);
+        outline-offset: 2px;
+      }
+
+      .toggle-text-title {
+        display: block;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--ink-primary);
+      }
+
+      .toggle-text-hint {
+        display: block;
+        font-size: 12.5px;
+        color: var(--ink-muted);
+        margin-top: 2px;
+      }
+
+      .format-note {
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      /* Error Banner */
+      .error-banner {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 12px 14px;
+        margin-bottom: 16px;
+        border-radius: var(--radius-md);
+        background-color: var(--danger-bg);
+        border: 1px solid var(--danger-border);
+        color: var(--danger-ink);
+        font-size: 13px;
+      }
+
+      .error-banner.is-visible {
+        display: flex;
+      }
+
+      /* Workspace Results */
+      .workspace {
+        display: none;
+        width: 100%;
+      }
+
+      .workspace.is-visible {
+        display: block;
+      }
+
+      .workspace-toolbar {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-sm);
+        margin-bottom: 16px;
+      }
+
+      .summary-stats {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+        font-size: 13px;
+        color: var(--ink-secondary);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .summary-stats strong {
+        color: var(--ink-primary);
+        font-weight: 600;
+      }
+
+      .sep {
+        color: #cbd5e1;
+      }
+
+      .toolbar-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 8px;
+        width: 100%;
+      }
+
+      .toolbar-actions .btn {
+        width: 100%;
+        min-height: 44px;
+      }
+
+      /* Fluid Workspace Grid (1fr on Mobile & Tablet, 320px + 1fr on Desktop 1024px+) */
+      .workspace-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+        width: 100%;
+      }
+
+      /* Panels & Queue Cards */
+      .panel {
+        width: 100%;
+        background: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-sm);
+        overflow: hidden;
+      }
+
+      .panel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .panel-title {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--ink-primary);
+      }
+
+      .panel-meta {
+        font-size: 12.5px;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .file-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        max-height: 540px;
+        overflow-y: auto;
+      }
+
+      .file-item {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 14px;
+        border-bottom: 1px solid var(--border-hairline);
+        cursor: pointer;
+        transition: background-color 140ms var(--ease-out);
+      }
+
+      .file-item:last-child {
+        border-bottom: none;
+      }
+
+      .file-item:hover {
+        background-color: var(--bg-hover);
+      }
+
+      .file-item.is-selected {
+        background-color: #f1f5f9;
+      }
+
+      .file-item-top {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        width: 100%;
+      }
+
+      .file-thumb {
+        width: 46px;
+        height: 46px;
+        border-radius: 8px;
+        object-fit: cover;
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-hairline);
+        flex-shrink: 0;
+      }
+
+      .file-info {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .file-name {
+        font-size: 13.5px;
+        font-weight: 600;
+        line-height: 1.35;
+        color: var(--ink-primary);
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+
+      .file-sub {
+        margin-top: 3px;
+        font-size: 11.5px;
+        line-height: 1.4;
+        color: var(--ink-muted);
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+
+      .file-item-bottom {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        padding-left: 0;
+        width: 100%;
+      }
+
+      .file-item-bottom .btn-teal {
+        width: 100%;
+        min-height: 44px;
+      }
+
+      .queue-status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background-color: var(--trust-bg);
+        border: 1px solid var(--trust-border);
+        color: var(--trust-ink);
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.2;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        max-width: 100%;
+      }
+
+      .queue-status-badge.is-neutral {
+        background-color: var(--bg-subtle);
+        border-color: var(--border-hairline);
+        color: var(--ink-secondary);
+      }
+
+      .file-item-actions {
+        display: flex;
+        align-items: center;
+        flex-shrink: 0;
+      }
+
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+        width: 44px;
+        height: 44px;
+        margin: -6px -8px 0 0;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--ink-secondary);
+        cursor: pointer;
+        touch-action: manipulation;
+        transition:
+          background-color 140ms var(--ease-out),
+          color 140ms var(--ease-out);
+      }
+
+      .icon-btn:hover {
+        background-color: #e2e8f0;
+        color: var(--ink-primary);
+      }
+
+      .icon-btn:focus-visible {
+        outline: 2px solid var(--accent-focus);
+        outline-offset: 1px;
+      }
+
+      /* Inspector Panel */
+      .inspector-head {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        padding: 14px;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .inspector-head .btn-teal {
+        width: 100%;
+        min-height: 44px;
+      }
+
+      .inspector-file-meta {
+        flex: 1;
+      }
+
+      .inspector-filename {
+        margin: 0;
+        font-size: clamp(0.95rem, 1.5vw, 1.075rem);
+        font-weight: 600;
+        line-height: 1.3;
+        color: var(--ink-primary);
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+
+      .inspector-metrics {
+        margin-top: 5px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        font-size: 12px;
+        color: var(--ink-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .mono-num {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .inspector-tabs-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .segmented-control {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+        padding: 4px;
+        border-radius: 10px;
+        background-color: var(--bg-subtle);
+        width: 100%;
+      }
+
+      .segmented-btn {
+        min-height: 44px;
+        padding: 8px 10px;
+        border-radius: 7px;
+        border: none;
+        background: transparent;
+        font-family: var(--font-sans);
+        font-size: clamp(11.5px, 2.8vw, 13px);
+        font-weight: 600;
+        color: var(--ink-secondary);
+        cursor: pointer;
+        touch-action: manipulation;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        transition:
+          background-color 140ms var(--ease-out),
+          color 140ms var(--ease-out);
+      }
+
+      .segmented-btn.is-active {
+        background-color: var(--bg-surface);
+        color: var(--ink-primary);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+      }
+
+      .segmented-btn:focus-visible {
+        outline: 2px solid var(--accent-focus);
+        outline-offset: 1px;
+      }
+
+      .inspector-body {
+        padding: 14px;
+      }
+
+      .meta-section {
+        margin-bottom: 20px;
+      }
+
+      .meta-section:last-child {
+        margin-bottom: 0;
+      }
+
+      .meta-section-title {
+        margin: 0 0 8px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--ink-secondary);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      /* Scrollable container for Binary Segments table */
+      .table-scroll {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      /* Metadata Key-Value Rows: Stacked below 480px so values & badges never collide */
+      .meta-table {
+        width: 100%;
+        border-collapse: collapse;
+        border-top: 1px solid var(--border-hairline);
+      }
+
+      .meta-table tr {
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .meta-table:not(.chunk-table),
+      .meta-table:not(.chunk-table) tbody,
+      .meta-table:not(.chunk-table) tr,
+      .meta-table:not(.chunk-table) th,
+      .meta-table:not(.chunk-table) td {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .meta-table:not(.chunk-table) tr {
+        padding: 10px 0;
+      }
+
+      .meta-table:not(.chunk-table) th {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        padding: 0 0 5px 0;
+        text-align: left;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--ink-muted);
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+
+      .meta-table:not(.chunk-table) td {
+        padding: 0;
+        text-align: left;
+        font-size: 13px;
+        color: var(--ink-primary);
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+
+      .meta-table td.mono-val {
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .chunk-table {
+        table-layout: auto;
+        min-width: 540px;
+      }
+
+      .chunk-table th,
+      .chunk-table td {
+        padding: 8px 10px 8px 0;
+        text-align: left;
+        font-size: 12px;
+        vertical-align: top;
+      }
+
+      .chunk-table th {
+        color: var(--ink-muted);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .chunk-table td {
+        color: var(--ink-primary);
+        overflow-wrap: anywhere;
+      }
+
+      .chunk-action-removed {
+        color: var(--danger-ink);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .chunk-action-kept {
+        color: var(--trust-ink);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .chunk-action-rewritten {
+        color: #1d4ed8;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .empty-inspector {
+        text-align: center;
+        padding: 28px 14px;
+        color: var(--ink-muted);
+        font-size: 13px;
+      }
+
+      .empty-inspector strong {
+        display: block;
+        color: var(--ink-primary);
+        font-size: 14px;
+        margin-bottom: 4px;
+      }
+
+      /* Preview Strip inside Inspector */
+      .preview-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--border-hairline);
+        background-color: #fcfdfe;
+      }
+
+      .preview-img {
+        width: 68px;
+        height: 52px;
+        border-radius: 8px;
+        object-fit: cover;
+        border: 1px solid var(--border-hairline);
+        background-color: var(--bg-subtle);
+        flex-shrink: 0;
+      }
+
+      .preview-details {
+        flex: 1;
+        font-size: 12px;
+        color: var(--ink-secondary);
+        line-height: 1.5;
+      }
+
+      .preview-details strong {
+        color: var(--ink-primary);
+      }
+
+      /* Before vs. After Comparison & Verified Clean Proof Card (1fr on Mobile) */
+      .ba-card {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+        padding: 14px;
+        border-bottom: 1px solid var(--border-hairline);
+        background-color: #fafbfc;
+      }
+
+      .ba-col {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-md);
+        padding: 14px;
+      }
+
+      .ba-col-after {
+        border-color: var(--trust-border);
+        background-color: #fbfefd;
+      }
+
+      .ba-col-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ink-muted);
+        margin-bottom: 8px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      .ba-size-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+
+      .ba-size-num {
+        font-family: var(--font-mono);
+        font-size: clamp(1.05rem, 1.5vw, 1.15rem);
+        font-weight: 700;
+        color: var(--ink-primary);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .ba-size-delta {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--trust-ink);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .ba-meta-line {
+        font-size: 12.5px;
+        color: var(--ink-secondary);
+        line-height: 1.45;
+      }
+
+      /* Single-Line Status Badges */
+      .verified-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        background-color: var(--trust-bg);
+        border: 1px solid var(--trust-border);
+        color: var(--trust-ink);
+        font-size: clamp(10.5px, 2.7vw, 12px);
+        font-weight: 600;
+        line-height: 1.2;
+        white-space: nowrap;
+        max-width: 100%;
+        margin-top: 4px;
+      }
+
+      .safe-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background-color: var(--trust-bg);
+        border: 1px solid var(--trust-border);
+        color: var(--trust-ink);
+        font-size: 11.5px;
+        font-weight: 600;
+        line-height: 1.2;
+        white-space: nowrap;
+        max-width: 100%;
+      }
+
+      .risk-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background-color: var(--warn-bg);
+        border: 1px solid var(--warn-border);
+        color: var(--warn-ink);
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.2;
+        white-space: nowrap;
+        max-width: 100%;
+      }
+
+      .risk-badge-high {
+        background-color: var(--danger-bg);
+        border-color: var(--danger-border);
+        color: var(--danger-ink);
+      }
+
+      .map-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        min-height: 44px;
+        padding: 8px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #1d4ed8;
+        text-decoration: none;
+        border-radius: 8px;
+        background-color: #eff6ff;
+        border: 1px solid #bfdbfe;
+        white-space: nowrap;
+        touch-action: manipulation;
+        transition: background-color 140ms var(--ease-out);
+      }
+
+      .map-link:hover {
+        background-color: #dbeafe;
+        text-decoration: none;
+      }
+
+      .map-link:focus-visible {
+        outline: 2px solid var(--accent-focus);
+        outline-offset: 2px;
+      }
+
+      .gps-safe-box {
+        padding: 12px;
+        border-radius: 8px;
+        background-color: #f8fafc;
+        border: 1px solid var(--border-hairline);
+        font-size: 13px;
+        color: var(--ink-secondary);
+      }
+
+      /* Zero-CLS Fixed AdSense Containers */
+      .ad-section {
+        margin: 24px auto 0;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+
+      .ad-slot {
+        width: 100%;
+        background-color: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        border-radius: var(--radius-md);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 8px 12px;
+        contain: layout;
+        overflow: hidden;
+      }
+
+      .ad-slot-horizontal {
+        min-height: 90px;
+      }
+
+      .ad-slot-rect {
+        min-height: 250px;
+        max-width: 336px;
+      }
+
+      .ad-label {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--ink-muted);
+        letter-spacing: 0.04em;
+        line-height: 1.2;
+        user-select: none;
+      }
+
+      .ad-slot-inner {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      /* Collapsible SEO & Privacy Guide */
+      .faq-section {
+        margin-top: 24px;
+        width: 100%;
+      }
+
+      .faq-header {
+        margin-bottom: 12px;
+      }
+
+      .faq-title {
+        margin: 0 0 4px;
+        font-size: clamp(1rem, 1.5vw, 1.125rem);
+        font-weight: 600;
+        color: var(--ink-primary);
+        letter-spacing: -0.015em;
+      }
+
+      .faq-subtitle {
+        margin: 0;
+        font-size: 13px;
+        color: var(--ink-muted);
+      }
+
+      .faq-list {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-sm);
+        overflow: hidden;
+      }
+
+      .faq-item {
+        border-bottom: 1px solid var(--border-hairline);
+      }
+
+      .faq-item:last-child {
+        border-bottom: none;
+      }
+
+      .faq-summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 48px;
+        padding: 14px;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--ink-primary);
+        cursor: pointer;
+        user-select: none;
+        touch-action: manipulation;
+        transition: background-color 140ms var(--ease-out);
+      }
+
+      .faq-summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .faq-summary:hover {
+        background-color: var(--bg-hover);
+      }
+
+      .faq-summary:focus-visible {
+        outline: 2px solid var(--accent-focus);
+        outline-offset: -2px;
+      }
+
+      .faq-chevron {
+        flex-shrink: 0;
+        color: var(--ink-muted);
+        transition: transform 180ms var(--ease-out);
+      }
+
+      .faq-item[open] .faq-chevron {
+        transform: rotate(180deg);
+      }
+
+      .faq-body {
+        padding: 0 14px 16px;
+        font-size: 13.5px;
+        line-height: 1.65;
+        color: var(--ink-secondary);
+        max-width: 74ch;
+      }
+
+      .faq-body p {
+        margin: 0 0 10px;
+      }
+
+      .faq-body p:last-child {
+        margin-bottom: 0;
+      }
+
+      .faq-body ul {
+        margin: 6px 0 0;
+        padding-left: 18px;
+      }
+
+      .faq-body li {
+        margin-bottom: 5px;
+      }
+
+      /* Footer */
+      .app-footer {
+        margin-top: 32px;
+        padding-top: 18px;
+        border-top: 1px solid var(--border-hairline);
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      /* 3. Wide-Phone Metadata Table Layout (480px+) */
+      @media (min-width: 480px) {
+        .meta-table:not(.chunk-table) {
+          display: table;
+          table-layout: fixed;
+        }
+
+        .meta-table:not(.chunk-table) tbody {
+          display: table-row-group;
+        }
+
+        .meta-table:not(.chunk-table) tr {
+          display: table-row;
+          padding: 0;
+        }
+
+        .meta-table:not(.chunk-table) th,
+        .meta-table:not(.chunk-table) td {
+          display: table-cell;
+          padding: 9px 10px 9px 0;
+          vertical-align: top;
+        }
+
+        .meta-table:not(.chunk-table) th {
+          width: 42%;
+          font-size: 12.5px;
+        }
+
+        .meta-table:not(.chunk-table) td {
+          width: 58%;
+          padding-right: 0;
+        }
+
+        .meta-table:not(.chunk-table) th .risk-badge {
+          margin-left: 4px;
+        }
+      }
+
+      /* 4. Tablet Breakpoint (768px - 1023px: iPads & Android Tablets) */
+      @media (min-width: 768px) {
+        .hero-header {
+          margin-bottom: 28px;
+        }
+
+        .upload-card {
+          margin-bottom: 22px;
+        }
+
+        .dropzone {
+          min-height: 200px;
+          padding: 36px 24px;
+        }
+
+        .dropzone-compact {
+          min-height: 140px;
+          padding: 22px 20px;
+        }
+
+        .dropzone-icon-wrap {
+          width: 48px;
+          height: 48px;
+          margin-bottom: 14px;
+        }
+
+        .dropzone-compact .dropzone-icon-wrap {
+          width: 40px;
+          height: 40px;
+          margin-bottom: 10px;
+        }
+
+        .dropzone-actions {
+          display: flex;
+          flex-direction: row;
+          align-items: center;
+          justify-content: center;
+          width: auto;
+        }
+
+        .dropzone-actions .btn {
+          width: auto;
+          min-height: 44px;
+        }
+
+        .options-bar {
+          flex-direction: row;
+          align-items: center;
+          padding-top: 16px;
+          margin-top: 16px;
+        }
+
+        .toggle-label {
+          width: auto;
+        }
+
+        .format-note {
+          white-space: nowrap;
+          flex-shrink: 0;
+        }
+
+        .workspace-toolbar {
+          flex-direction: row;
+          flex-wrap: wrap;
+          align-items: center;
+          padding: 14px 20px;
+        }
+
+        .toolbar-actions {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          width: auto;
+        }
+
+        .toolbar-actions .btn {
+          width: auto;
+          min-height: 44px;
+        }
+
+        /* Queued Photos stacked horizontally at the top (1fr) on Tablet */
+        .workspace-grid {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 16px;
+        }
+
+        .panel-header,
+        .inspector-tabs-bar,
+        .preview-row {
+          padding-left: 20px;
+          padding-right: 20px;
+        }
+
+        .file-item {
+          padding: 14px 20px;
+        }
+
+        .inspector-head {
+          flex-direction: row;
+          align-items: center;
+          padding: 16px 20px;
+        }
+
+        .inspector-head .btn-teal {
+          width: auto;
+          min-height: 44px;
+        }
+
+        .segmented-control {
+          display: inline-grid;
+          grid-template-columns: auto auto;
+          width: auto;
+        }
+
+        .segmented-btn {
+          min-height: 44px;
+          padding: 8px 16px;
+          font-size: 13px;
+        }
+
+        /* Before Cleaning vs. After Cleaning comparison cards side-by-side */
+        .ba-card {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px;
+          padding: 20px;
+        }
+
+        .ba-col {
+          padding: 16px;
+        }
+
+        .inspector-body {
+          padding: 20px;
+        }
+
+        .meta-table:not(.chunk-table) th {
+          width: 36%;
+          font-size: 13px;
+        }
+
+        .meta-table:not(.chunk-table) td {
+          width: 64%;
+          font-size: 13px;
+        }
+
+        .faq-summary {
+          padding: 16px 20px;
+          font-size: 14.5px;
+        }
+
+        .faq-body {
+          padding: 0 20px 18px;
+          font-size: 14px;
+        }
+
+        .ad-section,
+        .faq-section {
+          margin-top: 28px;
+        }
+
+        .app-footer {
+          flex-direction: row;
+          align-items: center;
+          margin-top: 36px;
+        }
+      }
+
+      /* 5. Desktop Breakpoint (1024px+: MacBooks & Windows Laptops) */
+      @media (min-width: 1024px) {
+        .hero-header {
+          margin-bottom: 32px;
+        }
+
+        .dropzone {
+          padding: 40px 24px;
+        }
+
+        .workspace-grid {
+          grid-template-columns: 320px minmax(0, 1fr);
+          gap: 24px;
+          align-items: start;
+        }
+
+        .file-item {
+          padding: 14px;
+        }
+
+        .panel-header {
+          padding: 14px;
+        }
+
+        .ad-section,
+        .faq-section {
+          margin-top: 32px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="hero-header">
+        <h1 class="hero-title">EXIF &amp; Image Metadata Remover</h1>
+        <p class="hero-subtitle">
+          Inspect and strip hidden GPS location, camera details, and personal data from your photos—100% locally in your browser.
+        </p>
+        <div class="trust-pill" role="note">
+          🔒 100% Offline &amp; Local Processing — Your photos never leave your device.
+        </div>
+      </header>
+
+      <div id="errorBanner" class="error-banner" role="alert" aria-live="polite">
+        <span id="errorMessage"></span>
+        <button type="button" id="dismissErrorBtn" class="btn btn-ghost btn-sm" aria-label="Dismiss message">
+          Dismiss
+        </button>
+      </div>
+
+      <section class="upload-card" aria-label="Image Upload and Processing Options">
+        <div
+          id="dropzone"
+          class="dropzone"
+          role="button"
+          tabindex="0"
+          aria-label="Drop JPEG, PNG, or WebP images here, or press Enter to choose files"
+        >
+          <input
+            id="fileInput"
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+            multiple
+            hidden
+          />
+          <div class="dropzone-icon-wrap" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+          </div>
+          <p class="dropzone-title">Drop photos here or browse your device</p>
+          <p class="dropzone-desc">Supports single or batch JPEG, PNG, and WebP files · Lossless binary stripping</p>
+          <div class="dropzone-actions">
+            <button type="button" id="browseBtn" class="btn btn-primary">
+              Select Photos
+            </button>
+            <button type="button" id="sampleBtn" class="btn btn-secondary">
+              Try with Sample Photo
+            </button>
+          </div>
+        </div>
+
+        <div class="options-bar">
+          <label class="toggle-label" for="preserveToggle">
+            <input type="checkbox" id="preserveToggle" class="toggle-input" checked />
+            <span class="toggle-track" aria-hidden="true">
+              <span class="toggle-thumb"></span>
+            </span>
+            <span>
+              <span class="toggle-text-title">Preserve Color Profile &amp; Orientation (Recommended)</span>
+              <span class="toggle-text-hint">
+                Keeps ICC color profiles and display orientation intact while stripping GPS, camera, software, and personal tags.
+              </span>
+            </span>
+          </label>
+          <span class="format-note">Zero canvas re-encoding</span>
+        </div>
+      </section>
+
+      <section id="workspace" class="workspace" aria-label="Processed Photos and Metadata Inspector">
+        <div class="workspace-toolbar">
+          <div id="summaryStats" class="summary-stats"></div>
+          <div class="toolbar-actions">
+            <button type="button" id="addMoreBtn" class="btn btn-secondary btn-sm">Add More</button>
+            <button type="button" id="cleanAllBtn" class="btn btn-primary btn-sm">Clean All Photos</button>
+            <button type="button" id="downloadAllBtn" class="btn btn-teal btn-sm">Download All as ZIP</button>
+            <button type="button" id="clearAllBtn" class="btn btn-ghost btn-sm">Clear All</button>
+          </div>
+        </div>
+
+        <div class="workspace-grid">
+          <aside class="panel" aria-label="Uploaded Photos">
+            <div class="panel-header">
+              <h2 class="panel-title">Queued Photos</h2>
+              <span id="queueCount" class="panel-meta">0 files</span>
+            </div>
+            <ul id="fileList" class="file-list"></ul>
+          </aside>
+
+          <section class="panel" aria-label="Metadata Inspector">
+            <div id="inspectorContent"></div>
+          </section>
+        </div>
+      </section>
+
+      <aside class="ad-section" aria-label="Sponsored Advertisement">
+        <div class="ad-slot ad-slot-horizontal">
+          <span class="ad-label">Advertisement</span>
+          <div class="ad-slot-inner" data-ad-slot="horizontal-banner"></div>
+        </div>
+      </aside>
+
+      <aside class="ad-section" aria-label="Sponsored Advertisement">
+        <div class="ad-slot ad-slot-rect">
+          <span class="ad-label">Advertisement</span>
+          <div class="ad-slot-inner" data-ad-slot="rectangle-unit"></div>
+        </div>
+      </aside>
+
+      <section class="faq-section" aria-label="Privacy and EXIF Metadata Guide">
+        <div class="faq-header">
+          <h2 class="faq-title">Privacy &amp; Metadata Guide</h2>
+          <p class="faq-subtitle">Learn how hidden photo metadata works and why local binary stripping protects your privacy.</p>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>What is EXIF Metadata and Why Can It Expose Your Home Address?</span>
+              <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </summary>
+            <div class="faq-body">
+              <p>
+                Every time you take a photo with a smartphone or digital camera, the device writes invisible header data called EXIF (Exchangeable Image File Format) alongside the image pixels. Depending on your camera settings, this metadata can record exact GPS latitude, longitude, and altitude down to a few meters, plus timestamps, camera make and model, lens details, and device serial numbers.
+              </p>
+              <p>
+                When you share an original photo online—for example on a marketplace listing, forum, or direct file transfer—anyone who downloads the file can read those coordinates and pinpoint your home, workplace, or daily routine.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>How Lossless Metadata Stripping Works Without Losing Photo Quality</span>
+              <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </summary>
+            <div class="faq-body">
+              <p>
+                Many basic web tools scrub metadata by drawing your photo onto an HTML5 <code>&lt;canvas&gt;</code> and exporting a new JPEG or PNG. That approach re-compresses the image, degrades sharpness, increases or bloats file size, and often causes rotated photos to appear sideways.
+              </p>
+              <p>
+                Instead, this tool parses the raw binary file structure in memory using an <code>ArrayBuffer</code>. For JPEGs, it removes <code>APP1</code> (EXIF/XMP), <code>APP13</code> (IPTC), and <code>COM</code> comment markers while leaving quantization tables and entropy-coded scan data untouched. For PNG and WebP files, it drops metadata chunks (<code>eXIf</code>, <code>tEXt</code>, <code>iTXt</code>, <code>zTXt</code>, <code>XMP</code>) and updates container headers—keeping your pixels, ICC color profiles, and display orientation 100% lossless.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-summary">
+              <span>Which Social Media Platforms Strip EXIF Data (and Which Don't)</span>
+              <svg class="faq-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </summary>
+            <div class="faq-body">
+              <p>
+                Platforms handle metadata differently depending on whether they re-encode your upload:
+              </p>
+              <ul>
+                <li><strong>Usually strip EXIF on standard photo uploads:</strong> Instagram, X (Twitter), Facebook, TikTok, and WhatsApp standard photo mode re-encode images on their servers, removing GPS and camera tags from public downloads (though the platform itself still receives the metadata during upload).</li>
+                <li><strong>Often preserve original EXIF &amp; GPS:</strong> Email attachments, AirDrop, iCloud/Google Drive/Dropbox shared links, WhatsApp sent as <em>Document</em> or uncompressed <em>HD</em> in some workflows, Telegram sent as <em>File</em>, Slack/Discord original uploads, WordPress/Ghost blogs, and many photography or classifieds websites.</li>
+              </ul>
+              <p>
+                Stripping metadata locally before uploading ensures neither recipients nor third-party servers ever receive your hidden location or device history.
+              </p>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <footer class="app-footer">
+        <span>True lossless binary parser for JPEG (APP1/APP13/COM), PNG (eXIf/tEXt/iTXt/zTXt), and WebP (RIFF EXIF/XMP).</span>
+        <span>All bytes remain in browser memory.</span>
+      </footer>
+    </main>
+
+    <script>
+      (() => {
+        'use strict';
+
+        // =========================================================================
+        // 1. Binary Utilities & Format Detection
+        // =========================================================================
+        const textDecoderUtf8 = new TextDecoder('utf-8', { fatal: false });
+        const textDecoderLatin1 = new TextDecoder('iso-8859-1');
+        const textEncoder = new TextEncoder();
+
+        function readAscii(bytes, offset, length) {
+          const end = Math.min(bytes.length, offset + length);
+          let out = '';
+          for (let i = offset; i < end; i++) {
+            out += String.fromCharCode(bytes[i]);
+          }
+          return out;
+        }
+
+        function writeAscii(target, offset, str) {
+          for (let i = 0; i < str.length; i++) {
+            target[offset + i] = str.charCodeAt(i) & 0xff;
+          }
+        }
+
+        function startsWithBytes(bytes, offset, pattern) {
+          if (offset + pattern.length > bytes.length) return false;
+          for (let i = 0; i < pattern.length; i++) {
+            if (bytes[offset + i] !== pattern[i]) return false;
+          }
+          return true;
+        }
+
+        function concatUint8Arrays(arrays) {
+          let total = 0;
+          for (let i = 0; i < arrays.length; i++) total += arrays[i].length;
+          const out = new Uint8Array(total);
+          let offset = 0;
+          for (let i = 0; i < arrays.length; i++) {
+            out.set(arrays[i], offset);
+            offset += arrays[i].length;
+          }
+          return out;
+        }
+
+        function formatBytes(n) {
+          if (n < 1024) return n + ' B';
+          if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+          return (n / (1024 * 1024)).toFixed(2) + ' MB';
+        }
+
+        function escapeHtml(str) {
+          return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        }
+
+        function detectFormat(bytes, fileName = '') {
+          if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+            return 'jpeg';
+          }
+          if (
+            bytes.length >= 8 &&
+            bytes[0] === 0x89 &&
+            bytes[1] === 0x50 &&
+            bytes[2] === 0x4e &&
+            bytes[3] === 0x47 &&
+            bytes[4] === 0x0d &&
+            bytes[5] === 0x0a &&
+            bytes[6] === 0x1a &&
+            bytes[7] === 0x0a
+          ) {
+            return 'png';
+          }
+          if (
+            bytes.length >= 12 &&
+            readAscii(bytes, 0, 4) === 'RIFF' &&
+            readAscii(bytes, 8, 4) === 'WEBP'
+          ) {
+            return 'webp';
+          }
+          const lower = fileName.toLowerCase();
+          if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'invalid-jpeg';
+          if (lower.endsWith('.png')) return 'invalid-png';
+          if (lower.endsWith('.webp')) return 'invalid-webp';
+          return 'unsupported';
+        }
+
+        // CRC32 Table (used for PNG chunks and ZIP archive)
+        const CRC32_TABLE = (() => {
+          const table = new Uint32Array(256);
+          for (let n = 0; n < 256; n++) {
+            let c = n;
+            for (let k = 0; k < 8; k++) {
+              c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+            }
+            table[n] = c >>> 0;
+          }
+          return table;
+        })();
+
+        function crc32(bytes, start = 0, end = bytes.length) {
+          let c = 0xffffffff;
+          for (let i = start; i < end; i++) {
+            c = CRC32_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+          }
+          return (c ^ 0xffffffff) >>> 0;
+        }
+
+        // =========================================================================
+        // 2. TIFF / EXIF / GPS / XMP / IPTC Metadata Parsers
+        // =========================================================================
+        const IFD0_TAGS = {
+          0x010e: ['ImageDescription', 'author'],
+          0x010f: ['Make', 'camera'],
+          0x0110: ['Model', 'camera'],
+          0x0112: ['Orientation', 'technical'],
+          0x011a: ['XResolution', 'technical'],
+          0x011b: ['YResolution', 'technical'],
+          0x0131: ['Software', 'software'],
+          0x0132: ['DateTime', 'software'],
+          0x013b: ['Artist', 'author'],
+          0x013c: ['HostComputer', 'software'],
+          0x8298: ['Copyright', 'author'],
+          0x8769: ['ExifIFDPointer', 'pointer'],
+          0x8825: ['GPSInfoIFDPointer', 'pointer'],
+        };
+
+        const EXIF_TAGS = {
+          0x829a: ['ExposureTime', 'camera'],
+          0x829d: ['FNumber', 'camera'],
+          0x8827: ['ISOSpeedRatings', 'camera'],
+          0x9003: ['DateTimeOriginal', 'software'],
+          0x9004: ['CreateDate', 'software'],
+          0x9201: ['ShutterSpeedValue', 'camera'],
+          0x9202: ['ApertureValue', 'camera'],
+          0x920a: ['FocalLength', 'camera'],
+          0x9286: ['UserComment', 'author'],
+          0xa420: ['ImageUniqueID', 'software'],
+          0xa430: ['CameraOwnerName', 'author'],
+          0xa431: ['BodySerialNumber', 'camera'],
+          0xa433: ['LensMake', 'camera'],
+          0xa434: ['LensModel', 'camera'],
+          0xa435: ['LensSerialNumber', 'camera'],
+        };
+
+        const GPS_TAGS = {
+          0x0000: 'GPSVersionID',
+          0x0001: 'GPSLatitudeRef',
+          0x0002: 'GPSLatitude',
+          0x0003: 'GPSLongitudeRef',
+          0x0004: 'GPSLongitude',
+          0x0005: 'GPSAltitudeRef',
+          0x0006: 'GPSAltitude',
+          0x0007: 'GPSTimeStamp',
+          0x0010: 'GPSImgDirectionRef',
+          0x0011: 'GPSImgDirection',
+          0x001d: 'GPSDateStamp',
+        };
+
+        const ORIENTATION_LABELS = {
+          1: '1 (Normal)',
+          2: '2 (Flip Horizontal)',
+          3: '3 (Rotate 180°)',
+          4: '4 (Flip Vertical)',
+          5: '5 (Transpose)',
+          6: '6 (Rotate 90° CW)',
+          7: '7 (Transverse)',
+          8: '8 (Rotate 90° CCW)',
+        };
+
+        const TYPE_SIZES = {
+          1: 1, // BYTE
+          2: 1, // ASCII
+          3: 2, // SHORT
+          4: 4, // LONG
+          5: 8, // RATIONAL
+          6: 1, // SBYTE
+          7: 1, // UNDEFINED
+          8: 2, // SSHORT
+          9: 4, // SLONG
+          10: 8, // SRATIONAL
+          11: 4, // FLOAT
+          12: 8, // DOUBLE
+        };
+
+        const HIGH_RISK_KEYS = new Set([
+          'BodySerialNumber',
+          'LensSerialNumber',
+          'ImageUniqueID',
+          'CameraOwnerName',
+          'Artist',
+          'HostComputer',
+          'Byline (Author)',
+          'Embedded Comment',
+        ]);
+
+        function parseTiffData(tiffBytes) {
+          const result = {
+            fields: [],
+            gps: {},
+            gpsCoords: null,
+            orientation: 1,
+            hasGps: false,
+          };
+          if (!tiffBytes || tiffBytes.length < 8) return result;
+
+          const view = new DataView(tiffBytes.buffer, tiffBytes.byteOffset, tiffBytes.byteLength);
+          const byteOrder = readAscii(tiffBytes, 0, 2);
+          let le;
+          if (byteOrder === 'II') le = true;
+          else if (byteOrder === 'MM') le = false;
+          else return result;
+
+          const magic = view.getUint16(2, le);
+          if (magic !== 42) return result;
+
+          const ifd0Offset = view.getUint32(4, le);
+
+          function readTagValues(type, count, valueOffset) {
+            const unitSize = TYPE_SIZES[type] || 1;
+            const totalSize = unitSize * count;
+            let dataStart = valueOffset;
+            if (totalSize <= 4) {
+              dataStart = valueOffset; // caller passes inline field+8 offset
+            }
+            if (dataStart < 0 || dataStart + totalSize > tiffBytes.length) return null;
+
+            if (type === 2) {
+              const slice = tiffBytes.subarray(dataStart, dataStart + count);
+              let str = textDecoderUtf8.decode(slice).replace(/\0+$/g, '').trim();
+              return str;
+            }
+            if (type === 7) {
+              const slice = tiffBytes.subarray(dataStart, dataStart + count);
+              if (count >= 8 && readAscii(slice, 0, 5) === 'ASCII') {
+                return textDecoderUtf8.decode(slice.subarray(8)).replace(/\0+$/g, '').trim();
+              }
+              return textDecoderUtf8.decode(slice).replace(/\0+$/g, '').trim();
+            }
+            const vals = [];
+            for (let i = 0; i < count; i++) {
+              const p = dataStart + i * unitSize;
+              if (type === 1) vals.push(view.getUint8(p));
+              else if (type === 3) vals.push(view.getUint16(p, le));
+              else if (type === 4) vals.push(view.getUint32(p, le));
+              else if (type === 5) {
+                const num = view.getUint32(p, le);
+                const den = view.getUint32(p + 4, le);
+                vals.push(den === 0 ? 0 : num / den);
+              } else if (type === 9) {
+                vals.push(view.getInt32(p, le));
+              } else if (type === 10) {
+                const num = view.getInt32(p, le);
+                const den = view.getInt32(p + 4, le);
+                vals.push(den === 0 ? 0 : num / den);
+              }
+            }
+            return vals;
+          }
+
+          function parseIFD(offset, tagMap, isGps = false) {
+            if (offset <= 0 || offset + 2 > tiffBytes.length) return {};
+            const count = view.getUint16(offset, le);
+            const rawValues = {};
+            const maxEntries = Math.min(count, 256);
+
+            for (let i = 0; i < maxEntries; i++) {
+              const entryOffset = offset + 2 + i * 12;
+              if (entryOffset + 12 > tiffBytes.length) break;
+              const tag = view.getUint16(entryOffset, le);
+              const type = view.getUint16(entryOffset + 2, le);
+              const valCount = view.getUint32(entryOffset + 4, le);
+              const unitSize = TYPE_SIZES[type] || 1;
+              const totalSize = unitSize * valCount;
+              const valPos =
+                totalSize <= 4 ? entryOffset + 8 : view.getUint32(entryOffset + 8, le);
+
+              const val = readTagValues(type, valCount, valPos);
+              if (val === null) continue;
+              rawValues[tag] = val;
+
+              if (isGps) {
+                const gpsName = GPS_TAGS[tag];
+                if (gpsName) result.gps[gpsName] = val;
+                continue;
+              }
+
+              if (tag === 0x0112 && Array.isArray(val) && val.length > 0) {
+                const orient = val[0];
+                if (orient >= 1 && orient <= 8) result.orientation = orient;
+              }
+
+              if (tag === 0x8769 && Array.isArray(val) && val[0] > 0) {
+                parseIFD(val[0], EXIF_TAGS, false);
+                continue;
+              }
+              if (tag === 0x8825 && Array.isArray(val) && val[0] > 0) {
+                parseIFD(val[0], GPS_TAGS, true);
+                continue;
+              }
+
+              const meta = tagMap[tag];
+              if (!meta) continue;
+              const [label, category] = meta;
+
+              let display = '';
+              if (typeof val === 'string') {
+                display = val;
+              } else if (Array.isArray(val) && val.length > 0) {
+                if (tag === 0x0112) {
+                  display = ORIENTATION_LABELS[val[0]] || String(val[0]);
+                } else if (tag === 0x829a) {
+                  const sec = val[0];
+                  display = sec > 0 && sec < 1 ? `1/${Math.round(1 / sec)} s` : `${sec.toFixed(2)} s`;
+                } else if (tag === 0x829d) {
+                  display = `f/${Number(val[0]).toFixed(1).replace(/\.0$/, '')}`;
+                } else if (tag === 0x920a) {
+                  display = `${Number(val[0]).toFixed(1).replace(/\.0$/, '')} mm`;
+                } else if (tag === 0x011a || tag === 0x011b) {
+                  display = `${Math.round(val[0])} dpi`;
+                } else {
+                  display = val.map((n) => (Number.isInteger(n) ? n : Number(n.toFixed(3)))).join(', ');
+                }
+              }
+
+              if (display) {
+                result.fields.push({
+                  category,
+                  source: 'EXIF',
+                  key: label,
+                  value: display,
+                  isNumeric: Array.isArray(val),
+                  isHighRisk: HIGH_RISK_KEYS.has(label),
+                });
+              }
+            }
+            return rawValues;
+          }
+
+          parseIFD(ifd0Offset, IFD0_TAGS, false);
+
+          // Format GPS coordinates cleanly
+          let latDec = null;
+          let lonDec = null;
+
+          if (Array.isArray(result.gps.GPSLatitude) && result.gps.GPSLatitude.length >= 3) {
+            result.hasGps = true;
+            const [d, m, s] = result.gps.GPSLatitude;
+            const ref = result.gps.GPSLatitudeRef || '';
+            latDec = (d + m / 60 + s / 3600) * (ref === 'S' ? -1 : 1);
+            result.fields.push({
+              category: 'gps',
+              source: 'GPS IFD',
+              key: 'Latitude',
+              value: `${d}° ${m}' ${Number(s).toFixed(2)}" ${ref} (${latDec.toFixed(6)})`,
+              isNumeric: true,
+              isHighRisk: true,
+            });
+          }
+          if (Array.isArray(result.gps.GPSLongitude) && result.gps.GPSLongitude.length >= 3) {
+            result.hasGps = true;
+            const [d, m, s] = result.gps.GPSLongitude;
+            const ref = result.gps.GPSLongitudeRef || '';
+            lonDec = (d + m / 60 + s / 3600) * (ref === 'W' ? -1 : 1);
+            result.fields.push({
+              category: 'gps',
+              source: 'GPS IFD',
+              key: 'Longitude',
+              value: `${d}° ${m}' ${Number(s).toFixed(2)}" ${ref} (${lonDec.toFixed(6)})`,
+              isNumeric: true,
+              isHighRisk: true,
+            });
+          }
+          if (latDec !== null && lonDec !== null && Number.isFinite(latDec) && Number.isFinite(lonDec)) {
+            result.gpsCoords = { lat: latDec, lon: lonDec };
+          }
+          if (Array.isArray(result.gps.GPSAltitude) && result.gps.GPSAltitude.length > 0) {
+            result.hasGps = true;
+            const alt = Number(result.gps.GPSAltitude[0]).toFixed(1);
+            const below = Array.isArray(result.gps.GPSAltitudeRef) && result.gps.GPSAltitudeRef[0] === 1;
+            result.fields.push({
+              category: 'gps',
+              source: 'GPS IFD',
+              key: 'Altitude',
+              value: `${below ? '-' : ''}${alt} m`,
+              isNumeric: true,
+              isHighRisk: true,
+            });
+          }
+          if (Array.isArray(result.gps.GPSTimeStamp) && result.gps.GPSTimeStamp.length >= 3) {
+            result.hasGps = true;
+            const pad = (v) => String(Math.floor(v)).padStart(2, '0');
+            const [h, m, s] = result.gps.GPSTimeStamp;
+            const dateStr = result.gps.GPSDateStamp ? `${result.gps.GPSDateStamp} ` : '';
+            result.fields.push({
+              category: 'gps',
+              source: 'GPS IFD',
+              key: 'GPS Timestamp',
+              value: `${dateStr}${pad(h)}:${pad(m)}:${pad(s)} UTC`,
+              isNumeric: true,
+              isHighRisk: true,
+            });
+          } else if (result.gps.GPSDateStamp) {
+            result.hasGps = true;
+            result.fields.push({
+              category: 'gps',
+              source: 'GPS IFD',
+              key: 'GPS Date',
+              value: String(result.gps.GPSDateStamp),
+              isNumeric: true,
+              isHighRisk: true,
+            });
+          }
+
+          return result;
+        }
+
+        function parseXmpXml(xmlStr) {
+          const fields = [];
+          let hasGps = false;
+          try {
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(xmlStr, 'application/xml');
+            if (doc.querySelector('parsererror')) return { fields, hasGps };
+
+            const interesting = [
+              ['CreatorTool', 'software', 'Creator Tool'],
+              ['CreateDate', 'software', 'XMP Create Date'],
+              ['ModifyDate', 'software', 'XMP Modify Date'],
+              ['creator', 'author', 'XMP Creator'],
+              ['rights', 'author', 'XMP Rights'],
+              ['description', 'author', 'XMP Description'],
+              ['City', 'gps', 'City (XMP)'],
+              ['State', 'gps', 'State/Province (XMP)'],
+              ['Country', 'gps', 'Country (XMP)'],
+              ['GPSLatitude', 'gps', 'XMP GPS Latitude'],
+              ['GPSLongitude', 'gps', 'XMP GPS Longitude'],
+              ['Lens', 'camera', 'XMP Lens'],
+            ];
+
+            const allNodes = doc.getElementsByTagName('*');
+            for (let i = 0; i < allNodes.length; i++) {
+              const node = allNodes[i];
+              const localName = node.localName || node.nodeName.split(':').pop();
+              // Check attributes too
+              if (node.attributes) {
+                for (let a = 0; a < node.attributes.length; a++) {
+                  const attr = node.attributes[a];
+                  const attrLocal = attr.localName || attr.name.split(':').pop();
+                  const hit = interesting.find(([k]) => k === attrLocal);
+                  if (hit && attr.value && attr.value.trim()) {
+                    if (hit[1] === 'gps') hasGps = true;
+                      fields.push({
+                      category: hit[1],
+                      source: 'XMP',
+                      key: hit[2],
+                      value: attr.value.trim(),
+                      isNumeric: false,
+                      isHighRisk: hit[1] === 'gps' || hit[2] === 'XMP Creator',
+                    });
+                  }
+                }
+              }
+
+              const hit = interesting.find(([k]) => k === localName);
+              if (hit) {
+                // If RDF Bag/Seq/Alt wrapper, find li text
+                const li = node.getElementsByTagNameNS('*', 'li')[0];
+                const text = (li ? li.textContent : node.textContent || '').trim();
+                if (text && node.children.length <= 1) {
+                  if (hit[1] === 'gps') hasGps = true;
+                  fields.push({
+                    category: hit[1],
+                    source: 'XMP',
+                    key: hit[2],
+                    value: text,
+                    isNumeric: false,
+                    isHighRisk: hit[1] === 'gps' || hit[2] === 'XMP Creator',
+                  });
+                }
+              }
+            }
+          } catch (_) {
+            // Ignore malformed XMP
+          }
+          return { fields, hasGps };
+        }
+
+        function parseIptcApp13(bytes) {
+          const fields = [];
+          let hasGps = false;
+          const IPTC_DATASETS = {
+            5: ['Object Name', 'author'],
+            25: ['Keywords', 'author'],
+            55: ['Date Created', 'software'],
+            80: ['Byline (Author)', 'author'],
+            85: ['Byline Title', 'author'],
+            90: ['City', 'gps'],
+            95: ['Province/State', 'gps'],
+            101: ['Country', 'gps'],
+            105: ['Headline', 'author'],
+            110: ['Credit', 'author'],
+            115: ['Source', 'author'],
+            116: ['Copyright Notice', 'author'],
+            120: ['Caption / Abstract', 'author'],
+          };
+
+          // Scan for 0x1C 0x02 <dataset> <lenHi> <lenLo>
+          for (let i = 0; i + 5 <= bytes.length; i++) {
+            if (bytes[i] === 0x1c && bytes[i + 1] === 0x02) {
+              const dataset = bytes[i + 2];
+              const len = (bytes[i + 3] << 8) | bytes[i + 4];
+              if (len > 0 && i + 5 + len <= bytes.length) {
+                const info = IPTC_DATASETS[dataset];
+                if (info) {
+                  const val = textDecoderUtf8.decode(bytes.subarray(i + 5, i + 5 + len)).trim();
+                  if (val) {
+                    if (info[1] === 'gps') hasGps = true;
+                    fields.push({
+                      category: info[1],
+                      source: 'IPTC',
+                      key: info[0],
+                      value: val,
+                      isNumeric: false,
+                      isHighRisk: info[1] === 'gps' || info[0] === 'Byline (Author)',
+                    });
+                  }
+                }
+                i += 4 + len;
+              }
+            }
+          }
+          return { fields, hasGps };
+        }
+
+        // =========================================================================
+        // 3. Minimal Orientation-Only Exif Builders (Lossless Orientation Safety)
+        // =========================================================================
+        function buildMinimalTiffOrientation(orientation) {
+          // 26-byte valid big-endian TIFF containing ONLY IFD0 Tag 0x0112 (Orientation)
+          const buf = new Uint8Array(26);
+          buf[0] = 0x4d; // 'M'
+          buf[1] = 0x4d; // 'M'
+          buf[2] = 0x00;
+          buf[3] = 0x2a; // 42
+          buf[4] = 0x00;
+          buf[5] = 0x00;
+          buf[6] = 0x00;
+          buf[7] = 0x08; // IFD0 offset = 8
+          buf[8] = 0x00;
+          buf[9] = 0x01; // 1 entry
+          buf[10] = 0x01;
+          buf[11] = 0x12; // Tag 0x0112 (Orientation)
+          buf[12] = 0x00;
+          buf[13] = 0x03; // Type SHORT
+          buf[14] = 0x00;
+          buf[15] = 0x00;
+          buf[16] = 0x00;
+          buf[17] = 0x01; // Count = 1
+          buf[18] = 0x00;
+          buf[19] = orientation & 0xff; // Value
+          buf[20] = 0x00;
+          buf[21] = 0x00;
+          buf[22] = 0x00;
+          buf[23] = 0x00;
+          buf[24] = 0x00;
+          buf[25] = 0x00; // Next IFD = 0
+          return buf;
+        }
+
+        function buildMinimalJpegApp1Orientation(orientation) {
+          const tiff = buildMinimalTiffOrientation(orientation);
+          const out = new Uint8Array(10 + tiff.length);
+          out[0] = 0xff;
+          out[1] = 0xe1; // APP1
+          const segLen = 2 + 6 + tiff.length;
+          out[2] = (segLen >> 8) & 0xff;
+          out[3] = segLen & 0xff;
+          writeAscii(out, 4, 'Exif\0\0');
+          out.set(tiff, 10);
+          return out;
+        }
+
+        function buildPngChunk(typeStr, dataBytes) {
+          const out = new Uint8Array(12 + dataBytes.length);
+          const view = new DataView(out.buffer);
+          view.setUint32(0, dataBytes.length, false);
+          writeAscii(out, 4, typeStr);
+          out.set(dataBytes, 8);
+          const sum = crc32(out, 4, 8 + dataBytes.length);
+          view.setUint32(8 + dataBytes.length, sum, false);
+          return out;
+        }
+
+        // =========================================================================
+        // 4. Lossless Binary Strippers (JPEG, PNG, WebP)
+        // =========================================================================
+        const JPEG_MARKER_NAMES = {
+          0xc0: 'SOF0 (Baseline DCT)',
+          0xc1: 'SOF1 (Extended DCT)',
+          0xc2: 'SOF2 (Progressive DCT)',
+          0xc4: 'DHT (Huffman Table)',
+          0xdb: 'DQT (Quantization Table)',
+          0xdd: 'DRI (Restart Interval)',
+          0xda: 'SOS (Scan Data)',
+          0xd8: 'SOI (Start of Image)',
+          0xd9: 'EOI (End of Image)',
+          0xe0: 'APP0 (JFIF)',
+          0xe1: 'APP1 (EXIF / XMP)',
+          0xe2: 'APP2 (ICC Profile / MPF)',
+          0xed: 'APP13 (IPTC / Photoshop)',
+          0xee: 'APP14 (Adobe Color)',
+          0xfe: 'COM (Comment)',
+        };
+
+        function processJpeg(bytes, preserveColorAndOrientation) {
+          const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          const outputChunks = [];
+          const segments = [];
+          const fields = [];
+          let hasGps = false;
+          let gpsCoords = null;
+          let preservedOrientation = 1;
+          let orientationInserted = false;
+          let hasIccPreserved = false;
+          let width = null;
+          let height = null;
+
+          // Copy SOI (0xFF 0xD8)
+          outputChunks.push(bytes.subarray(0, 2));
+          segments.push({
+            offset: 0,
+            name: 'SOI (Start of Image)',
+            size: 2,
+            action: 'kept',
+            detail: 'JPEG header marker',
+          });
+
+          let pos = 2;
+          while (pos < bytes.length) {
+            if (bytes[pos] !== 0xff) {
+              // Unexpected trailing bytes; stop cleanly
+              break;
+            }
+            const markerStart = pos;
+            while (pos < bytes.length && bytes[pos] === 0xff) pos++;
+            if (pos >= bytes.length) break;
+            const marker = bytes[pos];
+            pos++;
+
+            if (marker === 0x00) continue;
+
+            // EOI
+            if (marker === 0xd9) {
+              outputChunks.push(new Uint8Array([0xff, 0xd9]));
+              segments.push({
+                offset: markerStart,
+                name: 'EOI (End of Image)',
+                size: 2,
+                action: 'kept',
+                detail: 'End of bitstream',
+              });
+              break;
+            }
+
+            // Standalone markers (TEM, RST0-RST7)
+            if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+              outputChunks.push(bytes.subarray(markerStart, pos));
+              continue;
+            }
+
+            if (pos + 2 > bytes.length) break;
+            const segLen = view.getUint16(pos, false);
+            const segEnd = Math.min(bytes.length, pos + segLen);
+            const fullSeg = bytes.subarray(markerStart, segEnd);
+            const payload = bytes.subarray(pos + 2, segEnd);
+
+            // Start of Scan (SOS): header + entropy-coded bitstream
+            if (marker === 0xda) {
+              let scanPos = segEnd;
+              while (scanPos < bytes.length) {
+                if (bytes[scanPos] === 0xff) {
+                  let k = scanPos + 1;
+                  while (k < bytes.length && bytes[k] === 0xff) k++;
+                  if (k >= bytes.length) {
+                    scanPos = bytes.length;
+                    break;
+                  }
+                  const next = bytes[k];
+                  if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) {
+                    scanPos = k + 1;
+                    continue;
+                  }
+                  scanPos = k - 1;
+                  break;
+                }
+                scanPos++;
+              }
+              const scanSlice = bytes.subarray(markerStart, scanPos);
+              outputChunks.push(scanSlice);
+              segments.push({
+                offset: markerStart,
+                name: 'SOS (Entropy Scan Data)',
+                size: scanSlice.length,
+                action: 'kept',
+                detail: 'Raw image bitstream preserved byte-for-byte',
+              });
+              pos = scanPos;
+              continue;
+            }
+
+            // SOF dimensions
+            if (
+              (marker >= 0xc0 && marker <= 0xc3) ||
+              (marker >= 0xc5 && marker <= 0xc7) ||
+              (marker >= 0xc9 && marker <= 0xcb) ||
+              (marker >= 0xcd && marker <= 0xcf)
+            ) {
+              if (payload.length >= 5) {
+                const pView = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+                height = pView.getUint16(1, false);
+                width = pView.getUint16(3, false);
+              }
+            }
+
+            const defaultName =
+              JPEG_MARKER_NAMES[marker] ||
+              (marker >= 0xe0 && marker <= 0xef
+                ? `APP${marker - 0xe0} (Application Marker)`
+                : `0xFF${marker.toString(16).toUpperCase()}`);
+
+            // Decide keep / strip
+            if (marker === 0xe1) {
+              // APP1: EXIF or XMP
+              if (startsWithBytes(payload, 0, [0x45, 0x78, 0x69, 0x66, 0x00, 0x00])) {
+                const tiff = payload.subarray(6);
+                const parsed = parseTiffData(tiff);
+                fields.push(...parsed.fields);
+                if (parsed.hasGps) hasGps = true;
+                if (parsed.gpsCoords && !gpsCoords) gpsCoords = parsed.gpsCoords;
+                if (parsed.orientation > 1) preservedOrientation = parsed.orientation;
+
+                if (preserveColorAndOrientation && parsed.orientation > 1 && !orientationInserted) {
+                  const minApp1 = buildMinimalJpegApp1Orientation(parsed.orientation);
+                  outputChunks.push(minApp1);
+                  orientationInserted = true;
+                  segments.push({
+                    offset: markerStart,
+                    name: 'APP1 (EXIF)',
+                    size: fullSeg.length,
+                    action: 'rewritten',
+                    detail: `Stripped ${parsed.fields.length} tag(s); kept 36 B Orientation (${parsed.orientation})`,
+                  });
+                } else {
+                  segments.push({
+                    offset: markerStart,
+                    name: 'APP1 (EXIF)',
+                    size: fullSeg.length,
+                    action: 'removed',
+                    detail: `${parsed.fields.length} tag(s) stripped`,
+                  });
+                }
+              } else if (
+                readAscii(payload, 0, 29).startsWith('http://ns.adobe.com/xap/1.0/')
+              ) {
+                const xmpStr = textDecoderUtf8.decode(payload.subarray(29));
+                const xmp = parseXmpXml(xmpStr);
+                fields.push(...xmp.fields);
+                if (xmp.hasGps) hasGps = true;
+                segments.push({
+                  offset: markerStart,
+                  name: 'APP1 (XMP Packet)',
+                  size: fullSeg.length,
+                  action: 'removed',
+                  detail: xmp.fields.length ? `${xmp.fields.length} XMP tag(s) stripped` : 'XMP XML stripped',
+                });
+              } else {
+                segments.push({
+                  offset: markerStart,
+                  name: 'APP1 (Metadata)',
+                  size: fullSeg.length,
+                  action: 'removed',
+                  detail: 'Removed APP1 metadata segment',
+                });
+              }
+            } else if (marker === 0xed) {
+              // APP13: IPTC / Photoshop IRB
+              const iptc = parseIptcApp13(payload);
+              fields.push(...iptc.fields);
+              if (iptc.hasGps) hasGps = true;
+              segments.push({
+                offset: markerStart,
+                name: 'APP13 (IPTC / Photoshop)',
+                size: fullSeg.length,
+                action: 'removed',
+                detail: iptc.fields.length ? `${iptc.fields.length} IPTC record(s) stripped` : 'IPTC segment stripped',
+              });
+            } else if (marker === 0xfe) {
+              // COM: Comment
+              const commentText = textDecoderUtf8.decode(payload).replace(/\0+$/g, '').trim();
+              if (commentText) {
+                fields.push({
+                  category: 'author',
+                  source: 'JPEG COM',
+                  key: 'Embedded Comment',
+                  value: commentText,
+                  isNumeric: false,
+                  isHighRisk: true,
+                });
+              }
+              segments.push({
+                offset: markerStart,
+                name: 'COM (JPEG Comment)',
+                size: fullSeg.length,
+                action: 'removed',
+                detail: 'Comment segment stripped',
+              });
+            } else if (marker === 0xe2) {
+              // APP2: ICC Profile or MPF
+              const isIcc = readAscii(payload, 0, 12) === 'ICC_PROFILE\0';
+              if (isIcc && preserveColorAndOrientation) {
+                outputChunks.push(fullSeg);
+                hasIccPreserved = true;
+                segments.push({
+                  offset: markerStart,
+                  name: 'APP2 (ICC Color Profile)',
+                  size: fullSeg.length,
+                  action: 'kept',
+                  detail: 'Color profile preserved per setting',
+                });
+              } else {
+                if (isIcc) {
+                  fields.push({
+                    category: 'technical',
+                    source: 'APP2',
+                    key: 'ICC Color Profile',
+                    value: `${formatBytes(fullSeg.length)} (stripped by setting)`,
+                    isNumeric: false,
+                  });
+                }
+                segments.push({
+                  offset: markerStart,
+                  name: isIcc ? 'APP2 (ICC Color Profile)' : 'APP2 (Extended Data)',
+                  size: fullSeg.length,
+                  action: 'removed',
+                  detail: isIcc ? 'ICC profile stripped' : 'Vendor APP2 data stripped',
+                });
+              }
+            } else if (marker === 0xe0) {
+              // APP0: Keep JFIF, strip JFXX thumbnail extension
+              const isJfif = readAscii(payload, 0, 5) === 'JFIF\0';
+              if (isJfif) {
+                outputChunks.push(fullSeg);
+                segments.push({
+                  offset: markerStart,
+                  name: 'APP0 (JFIF Header)',
+                  size: fullSeg.length,
+                  action: 'kept',
+                  detail: 'Standard JFIF container marker',
+                });
+              } else {
+                segments.push({
+                  offset: markerStart,
+                  name: 'APP0 (JFXX Extension)',
+                  size: fullSeg.length,
+                  action: 'removed',
+                  detail: 'Thumbnail / extension stripped',
+                });
+              }
+            } else if (marker === 0xee) {
+              // APP14: Adobe color transform (critical for CMYK/YCCK decoding)
+              outputChunks.push(fullSeg);
+              segments.push({
+                offset: markerStart,
+                name: 'APP14 (Adobe Color)',
+                size: fullSeg.length,
+                action: 'kept',
+                detail: 'Color transform marker preserved',
+              });
+            } else if (marker >= 0xe3 && marker <= 0xef) {
+              // Other vendor APPn segments (APP3..APP12, APP15)
+              segments.push({
+                offset: markerStart,
+                name: defaultName,
+                size: fullSeg.length,
+                action: 'removed',
+                detail: 'Vendor metadata segment stripped',
+              });
+            } else {
+              // DQT, DHT, SOF*, DRI, etc.
+              outputChunks.push(fullSeg);
+              segments.push({
+                offset: markerStart,
+                name: defaultName,
+                size: fullSeg.length,
+                action: 'kept',
+                detail: 'Essential image decoding table/frame',
+              });
+            }
+
+            pos = segEnd;
+          }
+
+          const cleanBytes = concatUint8Arrays(outputChunks);
+          return {
+            format: 'JPEG',
+            mime: 'image/jpeg',
+            width,
+            height,
+            fields,
+            hasGps,
+            gpsCoords,
+            segments,
+            cleanBytes,
+            hasIccPreserved,
+            preservedOrientation,
+          };
+        }
+
+        function processPng(bytes, preserveColorAndOrientation) {
+          const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          const outputChunks = [bytes.subarray(0, 8)]; // 8-byte signature
+          const segments = [
+            {
+              offset: 0,
+              name: 'PNG Signature',
+              size: 8,
+              action: 'kept',
+              detail: '8-byte PNG header',
+            },
+          ];
+          const fields = [];
+          let hasGps = false;
+          let gpsCoords = null;
+          let preservedOrientation = 1;
+          let hasIccPreserved = false;
+          let width = null;
+          let height = null;
+
+          const COLOR_CHUNKS = new Set(['iCCP', 'sRGB', 'gAMA', 'cHRM']);
+          const CRITICAL_SAFE_CHUNKS = new Set([
+            'IHDR',
+            'PLTE',
+            'IDAT',
+            'IEND',
+            'tRNS',
+            'bKGD',
+            'pHYs',
+            'acTL',
+            'fcTL',
+            'fdAT',
+          ]);
+
+          let pos = 8;
+          while (pos + 12 <= bytes.length) {
+            const len = view.getUint32(pos, false);
+            const type = readAscii(bytes, pos + 4, 4);
+            const totalLen = 12 + len;
+            if (pos + totalLen > bytes.length) break;
+
+            const fullChunk = bytes.subarray(pos, pos + totalLen);
+            const data = bytes.subarray(pos + 8, pos + 8 + len);
+
+            if (type === 'IHDR' && data.length >= 8) {
+              const dView = new DataView(data.buffer, data.byteOffset, data.byteLength);
+              width = dView.getUint32(0, false);
+              height = dView.getUint32(4, false);
+            }
+
+            if (CRITICAL_SAFE_CHUNKS.has(type)) {
+              outputChunks.push(fullChunk);
+              segments.push({
+                offset: pos,
+                name: `${type} Chunk`,
+                size: totalLen,
+                action: 'kept',
+                detail: type === 'IDAT' ? 'Lossless compressed pixel data' : 'Essential PNG chunk',
+              });
+            } else if (COLOR_CHUNKS.has(type)) {
+              if (preserveColorAndOrientation) {
+                outputChunks.push(fullChunk);
+                if (type === 'iCCP' || type === 'sRGB') hasIccPreserved = true;
+                segments.push({
+                  offset: pos,
+                  name: `${type} (Color Profile)`,
+                  size: totalLen,
+                  action: 'kept',
+                  detail: 'Color profile chunk preserved',
+                });
+              } else {
+                segments.push({
+                  offset: pos,
+                  name: `${type} (Color Profile)`,
+                  size: totalLen,
+                  action: 'removed',
+                  detail: 'Color profile chunk stripped by setting',
+                });
+              }
+            } else if (type === 'eXIf') {
+              const parsed = parseTiffData(data);
+              fields.push(...parsed.fields);
+              if (parsed.hasGps) hasGps = true;
+              if (parsed.gpsCoords && !gpsCoords) gpsCoords = parsed.gpsCoords;
+              if (parsed.orientation > 1) preservedOrientation = parsed.orientation;
+
+              if (preserveColorAndOrientation && parsed.orientation > 1) {
+                const minExif = buildPngChunk('eXIf', buildMinimalTiffOrientation(parsed.orientation));
+                outputChunks.push(minExif);
+                segments.push({
+                  offset: pos,
+                  name: 'eXIf (EXIF Chunk)',
+                  size: totalLen,
+                  action: 'rewritten',
+                  detail: `Stripped ${parsed.fields.length} tag(s); kept Orientation (${parsed.orientation})`,
+                });
+              } else {
+                segments.push({
+                  offset: pos,
+                  name: 'eXIf (EXIF Chunk)',
+                  size: totalLen,
+                  action: 'removed',
+                  detail: `${parsed.fields.length} tag(s) stripped`,
+                });
+              }
+            } else if (type === 'tEXt') {
+              const nul = data.indexOf(0);
+              if (nul > 0) {
+                const key = textDecoderLatin1.decode(data.subarray(0, nul));
+                const val = textDecoderLatin1.decode(data.subarray(nul + 1)).trim();
+                fields.push({
+                  category: 'author',
+                  source: 'PNG tEXt',
+                  key,
+                  value: val || '(empty)',
+                  isNumeric: false,
+                });
+              }
+              segments.push({
+                offset: pos,
+                name: 'tEXt (Text Metadata)',
+                size: totalLen,
+                action: 'removed',
+                detail: 'Text chunk stripped',
+              });
+            } else if (type === 'iTXt') {
+              const nul = data.indexOf(0);
+              if (nul > 0) {
+                const key = textDecoderUtf8.decode(data.subarray(0, nul));
+                const compFlag = data[nul + 1];
+                // Skip compFlag(1), compMethod(1), langTag\0, translatedKey\0
+                let p = nul + 3;
+                const langEnd = data.indexOf(0, p);
+                p = langEnd >= 0 ? langEnd + 1 : p;
+                const transEnd = data.indexOf(0, p);
+                p = transEnd >= 0 ? transEnd + 1 : p;
+                const rawVal = data.subarray(p);
+                const valStr = compFlag === 0 ? textDecoderUtf8.decode(rawVal).trim() : `[Compressed ${rawVal.length} B]`;
+
+                if (key === 'XML:com.adobe.xmp' && compFlag === 0) {
+                  const xmp = parseXmpXml(valStr);
+                  fields.push(...xmp.fields);
+                  if (xmp.hasGps) hasGps = true;
+                  if (xmp.fields.length === 0) {
+                    fields.push({
+                      category: 'software',
+                      source: 'PNG iTXt',
+                      key: 'XMP Packet',
+                      value: `${rawVal.length} B XML`,
+                      isNumeric: false,
+                    });
+                  }
+                } else {
+                  fields.push({
+                    category: 'author',
+                    source: 'PNG iTXt',
+                    key,
+                    value: valStr.slice(0, 300),
+                    isNumeric: false,
+                  });
+                }
+              }
+              segments.push({
+                offset: pos,
+                name: 'iTXt (International Text)',
+                size: totalLen,
+                action: 'removed',
+                detail: 'Text/XMP chunk stripped',
+              });
+            } else if (type === 'zTXt') {
+              const nul = data.indexOf(0);
+              const key = nul > 0 ? textDecoderLatin1.decode(data.subarray(0, nul)) : 'zTXt';
+              fields.push({
+                category: 'software',
+                source: 'PNG zTXt',
+                key,
+                value: `Compressed text (${len} B)`,
+                isNumeric: false,
+              });
+              segments.push({
+                offset: pos,
+                name: 'zTXt (Compressed Text)',
+                size: totalLen,
+                action: 'removed',
+                detail: `Compressed "${key}" chunk stripped`,
+              });
+            } else if (type === 'tIME') {
+              if (data.length >= 7) {
+                const tView = new DataView(data.buffer, data.byteOffset, data.byteLength);
+                const yr = tView.getUint16(0, false);
+                const mo = String(data[2]).padStart(2, '0');
+                const dy = String(data[3]).padStart(2, '0');
+                const hr = String(data[4]).padStart(2, '0');
+                const mn = String(data[5]).padStart(2, '0');
+                const sc = String(data[6]).padStart(2, '0');
+                fields.push({
+                  category: 'software',
+                  source: 'PNG tIME',
+                  key: 'Last Modification Time',
+                  value: `${yr}-${mo}-${dy} ${hr}:${mn}:${sc}`,
+                  isNumeric: true,
+                });
+              }
+              segments.push({
+                offset: pos,
+                name: 'tIME (Timestamp)',
+                size: totalLen,
+                action: 'removed',
+                detail: 'Timestamp chunk stripped',
+              });
+            } else {
+              segments.push({
+                offset: pos,
+                name: `${type} (Ancillary Chunk)`,
+                size: totalLen,
+                action: 'removed',
+                detail: 'Non-essential chunk stripped',
+              });
+            }
+
+            pos += totalLen;
+          }
+
+          const cleanBytes = concatUint8Arrays(outputChunks);
+          return {
+            format: 'PNG',
+            mime: 'image/png',
+            width,
+            height,
+            fields,
+            hasGps,
+            gpsCoords,
+            segments,
+            cleanBytes,
+            hasIccPreserved,
+            preservedOrientation,
+          };
+        }
+
+        function processWebp(bytes, preserveColorAndOrientation) {
+          const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          const keptChunks = [];
+          const segments = [];
+          const fields = [];
+          let hasGps = false;
+          let gpsCoords = null;
+          let preservedOrientation = 1;
+          let hasIccPreserved = false;
+          let width = null;
+          let height = null;
+
+          let vp8xChunkRef = null;
+          let keepExifFlag = false;
+          let keepIccpFlag = false;
+
+          let pos = 12;
+          while (pos + 8 <= bytes.length) {
+            const fourCC = readAscii(bytes, pos, 4);
+            const size = view.getUint32(pos + 4, true);
+            const paddedSize = size + (size & 1);
+            const chunkEnd = Math.min(bytes.length, pos + 8 + paddedSize);
+            const fullChunk = bytes.subarray(pos, chunkEnd);
+            const payload = bytes.subarray(pos + 8, Math.min(bytes.length, pos + 8 + size));
+
+            if (fourCC === 'VP8X' && payload.length >= 10) {
+              width = (payload[4] | (payload[5] << 8) | (payload[6] << 16)) + 1;
+              height = (payload[7] | (payload[8] << 8) | (payload[9] << 16)) + 1;
+              const clone = new Uint8Array(fullChunk);
+              vp8xChunkRef = clone;
+              keptChunks.push(clone);
+              segments.push({
+                offset: pos,
+                name: 'VP8X (Extended Header)',
+                size: fullChunk.length,
+                action: 'kept',
+                detail: 'Flags updated to reflect stripped chunks',
+              });
+            } else if (fourCC === 'VP8 ' && payload.length >= 10) {
+              if (width === null && payload[3] === 0x9d && payload[4] === 0x01 && payload[5] === 0x2a) {
+                const pView = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+                width = pView.getUint16(6, true) & 0x3fff;
+                height = pView.getUint16(8, true) & 0x3fff;
+              }
+              keptChunks.push(fullChunk);
+              segments.push({
+                offset: pos,
+                name: 'VP8 (Lossy Bitstream)',
+                size: fullChunk.length,
+                action: 'kept',
+                detail: 'Image frame bitstream preserved',
+              });
+            } else if (fourCC === 'VP8L' && payload.length >= 5) {
+              if (width === null && payload[0] === 0x2f) {
+                const b = payload[1] | (payload[2] << 8) | (payload[3] << 16) | (payload[4] << 24);
+                width = (b & 0x3fff) + 1;
+                height = ((b >> 14) & 0x3fff) + 1;
+              }
+              keptChunks.push(fullChunk);
+              segments.push({
+                offset: pos,
+                name: 'VP8L (Lossless Bitstream)',
+                size: fullChunk.length,
+                action: 'kept',
+                detail: 'Lossless pixel bitstream preserved',
+              });
+            } else if (fourCC === 'EXIF') {
+              const tiff = startsWithBytes(payload, 0, [0x45, 0x78, 0x69, 0x66, 0x00, 0x00])
+                ? payload.subarray(6)
+                : payload;
+              const parsed = parseTiffData(tiff);
+              fields.push(...parsed.fields);
+              if (parsed.hasGps) hasGps = true;
+              if (parsed.gpsCoords && !gpsCoords) gpsCoords = parsed.gpsCoords;
+              if (parsed.orientation > 1) preservedOrientation = parsed.orientation;
+
+              if (preserveColorAndOrientation && parsed.orientation > 1) {
+                const minTiff = buildMinimalTiffOrientation(parsed.orientation);
+                const chunk = new Uint8Array(8 + minTiff.length);
+                writeAscii(chunk, 0, 'EXIF');
+                new DataView(chunk.buffer).setUint32(4, minTiff.length, true);
+                chunk.set(minTiff, 8);
+                keptChunks.push(chunk);
+                keepExifFlag = true;
+                segments.push({
+                  offset: pos,
+                  name: 'EXIF Chunk',
+                  size: fullChunk.length,
+                  action: 'rewritten',
+                  detail: `Stripped ${parsed.fields.length} tag(s); kept Orientation (${parsed.orientation})`,
+                });
+              } else {
+                segments.push({
+                  offset: pos,
+                  name: 'EXIF Chunk',
+                  size: fullChunk.length,
+                  action: 'removed',
+                  detail: `${parsed.fields.length} tag(s) stripped`,
+                });
+              }
+            } else if (fourCC === 'XMP ') {
+              const xmpStr = textDecoderUtf8.decode(payload);
+              const xmp = parseXmpXml(xmpStr);
+              fields.push(...xmp.fields);
+              if (xmp.hasGps) hasGps = true;
+              segments.push({
+                offset: pos,
+                name: 'XMP Chunk',
+                size: fullChunk.length,
+                action: 'removed',
+                detail: xmp.fields.length ? `${xmp.fields.length} XMP tag(s) stripped` : 'XMP packet stripped',
+              });
+            } else if (fourCC === 'ICCP') {
+              if (preserveColorAndOrientation) {
+                keptChunks.push(fullChunk);
+                keepIccpFlag = true;
+                hasIccPreserved = true;
+                segments.push({
+                  offset: pos,
+                  name: 'ICCP (Color Profile)',
+                  size: fullChunk.length,
+                  action: 'kept',
+                  detail: 'ICC color profile preserved',
+                });
+              } else {
+                segments.push({
+                  offset: pos,
+                  name: 'ICCP (Color Profile)',
+                  size: fullChunk.length,
+                  action: 'removed',
+                  detail: 'ICC color profile stripped by setting',
+                });
+              }
+            } else {
+              keptChunks.push(fullChunk);
+              segments.push({
+                offset: pos,
+                name: `${fourCC.trim()} Chunk`,
+                size: fullChunk.length,
+                action: 'kept',
+                detail: 'WebP media chunk preserved',
+              });
+            }
+
+            pos = chunkEnd;
+          }
+
+          if (vp8xChunkRef && vp8xChunkRef.length >= 12) {
+            const vView = new DataView(vp8xChunkRef.buffer, vp8xChunkRef.byteOffset, vp8xChunkRef.byteLength);
+            let flags = vView.getUint32(8, true);
+            flags &= ~0x04; // Clear XMP bit
+            if (!keepExifFlag) flags &= ~0x08; // Clear EXIF bit
+            if (!keepIccpFlag) flags &= ~0x20; // Clear ICCP bit
+            vView.setUint32(8, flags, true);
+          }
+
+          const bodyBytes = concatUint8Arrays(keptChunks);
+          const cleanBytes = new Uint8Array(12 + bodyBytes.length);
+          writeAscii(cleanBytes, 0, 'RIFF');
+          new DataView(cleanBytes.buffer).setUint32(4, 4 + bodyBytes.length, true);
+          writeAscii(cleanBytes, 8, 'WEBP');
+          cleanBytes.set(bodyBytes, 12);
+
+          return {
+            format: 'WEBP',
+            mime: 'image/webp',
+            width,
+            height,
+            fields,
+            hasGps,
+            gpsCoords,
+            segments,
+            cleanBytes,
+            hasIccPreserved,
+            preservedOrientation,
+          };
+        }
+
+        async function verifyCleanBlob(cleanBlob, format) {
+          const buf = await cleanBlob.arrayBuffer();
+          const cleanBytes = new Uint8Array(buf);
+          if (format === 'JPEG') return processJpeg(cleanBytes, true);
+          if (format === 'PNG') return processPng(cleanBytes, true);
+          if (format === 'WEBP') return processWebp(cleanBytes, true);
+          return { fields: [], hasGps: false };
+        }
+
+        // =========================================================================
+        // 5. Minimal Pure-JS Store ZIP Builder (for Multi-File Download All)
+        // =========================================================================
+        function buildZipBlob(entries) {
+          const localParts = [];
+          const centralParts = [];
+          let offset = 0;
+
+          for (const entry of entries) {
+            const nameBytes = textEncoder.encode(entry.name);
+            const data = entry.bytes;
+            const crc = crc32(data);
+
+            const localHeader = new Uint8Array(30 + nameBytes.length);
+            const lView = new DataView(localHeader.buffer);
+            lView.setUint32(0, 0x04034b50, true); // Local file header signature
+            lView.setUint16(4, 20, true); // Version needed
+            lView.setUint16(6, 0x0800, true); // UTF-8 flag
+            lView.setUint16(8, 0, true); // Store (no compression)
+            lView.setUint16(10, 0, true); // Mod time
+            lView.setUint16(12, 0, true); // Mod date
+            lView.setUint32(14, crc, true);
+            lView.setUint32(18, data.length, true);
+            lView.setUint32(22, data.length, true);
+            lView.setUint16(26, nameBytes.length, true);
+            lView.setUint16(28, 0, true);
+            localHeader.set(nameBytes, 30);
+
+            localParts.push(localHeader, data);
+
+            const centralHeader = new Uint8Array(46 + nameBytes.length);
+            const cView = new DataView(centralHeader.buffer);
+            cView.setUint32(0, 0x02014b50, true); // Central dir signature
+            cView.setUint16(4, 20, true);
+            cView.setUint16(6, 20, true);
+            cView.setUint16(8, 0x0800, true);
+            cView.setUint16(10, 0, true);
+            cView.setUint16(12, 0, true);
+            cView.setUint16(14, 0, true);
+            cView.setUint32(16, crc, true);
+            cView.setUint32(20, data.length, true);
+            cView.setUint32(24, data.length, true);
+            cView.setUint16(28, nameBytes.length, true);
+            cView.setUint16(30, 0, true);
+            cView.setUint16(32, 0, true);
+            cView.setUint16(34, 0, true);
+            cView.setUint16(36, 0, true);
+            cView.setUint32(38, 0, true);
+            cView.setUint32(42, offset, true);
+            centralHeader.set(nameBytes, 46);
+
+            centralParts.push(centralHeader);
+            offset += localHeader.length + data.length;
+          }
+
+          const centralSize = centralParts.reduce((acc, arr) => acc + arr.length, 0);
+          const eocd = new Uint8Array(22);
+          const eView = new DataView(eocd.buffer);
+          eView.setUint32(0, 0x06054b50, true);
+          eView.setUint16(4, 0, true);
+          eView.setUint16(6, 0, true);
+          eView.setUint16(8, entries.length, true);
+          eView.setUint16(10, entries.length, true);
+          eView.setUint32(12, centralSize, true);
+          eView.setUint32(16, offset, true);
+          eView.setUint16(20, 0, true);
+
+          return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+        }
+
+        // =========================================================================
+        // 6. Sample Photo Generator (Synthesizes JPEG + Real Binary EXIF/GPS/IPTC)
+        // =========================================================================
+        function buildMockApp1ExifSegment() {
+          // Build a Little-Endian TIFF block with IFD0, ExifIFD, and GPSInfoIFD
+          const buf = new Uint8Array(2048);
+          const view = new DataView(buf.buffer);
+          writeAscii(buf, 0, 'II'); // Little-Endian
+          view.setUint16(2, 42, true);
+          view.setUint32(4, 8, true); // IFD0 offset
+
+          let dataPtr = 720; // Safe area after all 3 IFD tables
+
+          function writeStringValue(str) {
+            const bytes = textEncoder.encode(str + '\0');
+            const ptr = dataPtr;
+            buf.set(bytes, ptr);
+            dataPtr += bytes.length + (bytes.length % 2);
+            return { count: bytes.length, ptr };
+          }
+
+          function writeRationals(pairs) {
+            const ptr = dataPtr;
+            for (let i = 0; i < pairs.length; i++) {
+              view.setUint32(ptr + i * 8, pairs[i][0], true);
+              view.setUint32(ptr + i * 8 + 4, pairs[i][1], true);
+            }
+            dataPtr += pairs.length * 8;
+            return { count: pairs.length, ptr };
+          }
+
+          function writeEntry(offset, tag, type, count, valOrPtr, inline = false) {
+            view.setUint16(offset, tag, true);
+            view.setUint16(offset + 2, type, true);
+            view.setUint32(offset + 4, count, true);
+            if (inline) {
+              if (typeof valOrPtr === 'string') {
+                writeAscii(buf, offset + 8, valOrPtr);
+              } else {
+                view.setUint32(offset + 8, valOrPtr, true);
+              }
+            } else {
+              view.setUint32(offset + 8, valOrPtr, true);
+            }
+          }
+
+          const ifd0Offset = 8;
+          const exifIfdOffset = 220;
+          const gpsIfdOffset = 460;
+
+          // IFD0: 9 entries
+          const make = writeStringValue('Apple');
+          const model = writeStringValue('iPhone 15 Pro');
+          const software = writeStringValue('iOS 19.2');
+          const dt = writeStringValue('2026:08:14 17:42:19');
+          const artist = writeStringValue('Alex Rivera');
+          const copyright = writeStringValue('Copyright 2026 Alex Rivera');
+
+          view.setUint16(ifd0Offset, 9, true);
+          let e = ifd0Offset + 2;
+          writeEntry(e, 0x010f, 2, make.count, make.ptr); e += 12;
+          writeEntry(e, 0x0110, 2, model.count, model.ptr); e += 12;
+          writeEntry(e, 0x0112, 3, 1, 1, true); e += 12; // Orientation = 1
+          writeEntry(e, 0x0131, 2, software.count, software.ptr); e += 12;
+          writeEntry(e, 0x0132, 2, dt.count, dt.ptr); e += 12;
+          writeEntry(e, 0x013b, 2, artist.count, artist.ptr); e += 12;
+          writeEntry(e, 0x8298, 2, copyright.count, copyright.ptr); e += 12;
+          writeEntry(e, 0x8769, 4, 1, exifIfdOffset, true); e += 12;
+          writeEntry(e, 0x8825, 4, 1, gpsIfdOffset, true); e += 12;
+          view.setUint32(e, 0, true); // next IFD = 0
+
+          // ExifIFD: 9 entries
+          const exp = writeRationals([[1, 640]]);
+          const fnum = writeRationals([[178, 100]]);
+          const dtOrig = writeStringValue('2026:08:14 17:42:19');
+          const flen = writeRationals([[240, 10]]);
+          const serial = writeStringValue('F2L9X84K2Q9M');
+          const lensMake = writeStringValue('Apple');
+          const lensModel = writeStringValue('iPhone 15 Pro back triple camera 6.765mm f/1.78');
+          const owner = writeStringValue('Alex Rivera');
+
+          view.setUint16(exifIfdOffset, 9, true);
+          e = exifIfdOffset + 2;
+          writeEntry(e, 0x829a, 5, exp.count, exp.ptr); e += 12;
+          writeEntry(e, 0x829d, 5, fnum.count, fnum.ptr); e += 12;
+          writeEntry(e, 0x8827, 3, 1, 80, true); e += 12; // ISO 80
+          writeEntry(e, 0x9003, 2, dtOrig.count, dtOrig.ptr); e += 12;
+          writeEntry(e, 0x920a, 5, flen.count, flen.ptr); e += 12;
+          writeEntry(e, 0xa430, 2, owner.count, owner.ptr); e += 12;
+          writeEntry(e, 0xa431, 2, serial.count, serial.ptr); e += 12;
+          writeEntry(e, 0xa433, 2, lensMake.count, lensMake.ptr); e += 12;
+          writeEntry(e, 0xa434, 2, lensModel.count, lensModel.ptr); e += 12;
+          view.setUint32(e, 0, true);
+
+          // GPSInfoIFD: 8 entries (37° 46' 29.64" N, 122° 25' 9.84" W)
+          const lat = writeRationals([[37, 1], [46, 1], [2964, 100]]);
+          const lon = writeRationals([[122, 1], [25, 1], [984, 100]]);
+          const alt = writeRationals([[485, 10]]);
+          const gpsTime = writeRationals([[0, 1], [42, 1], [19, 1]]);
+          const gpsDate = writeStringValue('2026:08:14');
+
+          view.setUint16(gpsIfdOffset, 8, true);
+          e = gpsIfdOffset + 2;
+          writeEntry(e, 0x0001, 2, 2, 'N\0\0\0', true); e += 12;
+          writeEntry(e, 0x0002, 5, lat.count, lat.ptr); e += 12;
+          writeEntry(e, 0x0003, 2, 2, 'W\0\0\0', true); e += 12;
+          writeEntry(e, 0x0004, 5, lon.count, lon.ptr); e += 12;
+          writeEntry(e, 0x0005, 1, 1, 0, true); e += 12;
+          writeEntry(e, 0x0006, 5, alt.count, alt.ptr); e += 12;
+          writeEntry(e, 0x0007, 5, gpsTime.count, gpsTime.ptr); e += 12;
+          writeEntry(e, 0x001d, 2, gpsDate.count, gpsDate.ptr); e += 12;
+          view.setUint32(e, 0, true);
+
+          const tiffBytes = buf.subarray(0, dataPtr);
+          const segLen = 2 + 6 + tiffBytes.length;
+          const out = new Uint8Array(2 + segLen);
+          out[0] = 0xff;
+          out[1] = 0xe1;
+          new DataView(out.buffer).setUint16(2, segLen, false);
+          writeAscii(out, 4, 'Exif\0\0');
+          out.set(tiffBytes, 10);
+          return out;
+        }
+
+        function buildMockApp1XmpSegment() {
+          const xml =
+            '<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>' +
+            '<x:xmpmeta xmlns:x="adobe:ns:meta/">' +
+            '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+            '<rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" ' +
+            'xmp:CreatorTool="Adobe Lightroom 8.2" photoshop:City="San Francisco" photoshop:Country="United States"/>' +
+            '</rdf:RDF></x:xmpmeta><?xpacket end="w"?>';
+          const hdr = textEncoder.encode('http://ns.adobe.com/xap/1.0/\0');
+          const body = textEncoder.encode(xml);
+          const segLen = 2 + hdr.length + body.length;
+          const out = new Uint8Array(2 + segLen);
+          out[0] = 0xff;
+          out[1] = 0xe1;
+          new DataView(out.buffer).setUint16(2, segLen, false);
+          out.set(hdr, 4);
+          out.set(body, 4 + hdr.length);
+          return out;
+        }
+
+        function buildMockApp13IptcSegment() {
+          function record(dataset, val) {
+            const vb = textEncoder.encode(val);
+            const r = new Uint8Array(5 + vb.length);
+            r[0] = 0x1c;
+            r[1] = 0x02;
+            r[2] = dataset;
+            r[3] = (vb.length >> 8) & 0xff;
+            r[4] = vb.length & 0xff;
+            r.set(vb, 5);
+            return r;
+          }
+          const iptcBody = concatUint8Arrays([
+            record(80, 'Alex Rivera'),
+            record(90, 'San Francisco'),
+            record(101, 'United States'),
+            record(120, 'Golden Hour coastal ridge near Marin Headlands'),
+          ]);
+          const hdr = textEncoder.encode('Photoshop 3.0\0');
+          const resHdr = new Uint8Array(12);
+          writeAscii(resHdr, 0, '8BIM');
+          resHdr[4] = 0x04;
+          resHdr[5] = 0x04;
+          resHdr[6] = 0;
+          resHdr[7] = 0;
+          new DataView(resHdr.buffer).setUint32(8, iptcBody.length, false);
+          const segLen = 2 + hdr.length + resHdr.length + iptcBody.length;
+          const out = new Uint8Array(2 + segLen);
+          out[0] = 0xff;
+          out[1] = 0xe1; // placeholder replaced below
+          out[1] = 0xed;
+          new DataView(out.buffer).setUint16(2, segLen, false);
+          out.set(hdr, 4);
+          out.set(resHdr, 4 + hdr.length);
+          out.set(iptcBody, 4 + hdr.length + resHdr.length);
+          return out;
+        }
+
+        function buildMockApp2IccSegment() {
+          const hdr = textEncoder.encode('ICC_PROFILE\0');
+          const body = new Uint8Array(64);
+          body[0] = 1;
+          body[1] = 1;
+          writeAscii(body, 14, 'sRGB IEC61966-2.1');
+          const segLen = 2 + hdr.length + body.length;
+          const out = new Uint8Array(2 + segLen);
+          out[0] = 0xff;
+          out[1] = 0xe2;
+          new DataView(out.buffer).setUint16(2, segLen, false);
+          out.set(hdr, 4);
+          out.set(body, 4 + hdr.length);
+          return out;
+        }
+
+        function buildMockComSegment() {
+          const msg = textEncoder.encode('Captured on personal device — San Francisco Bay Trail');
+          const segLen = 2 + msg.length;
+          const out = new Uint8Array(2 + segLen);
+          out[0] = 0xff;
+          out[1] = 0xfe;
+          new DataView(out.buffer).setUint16(2, segLen, false);
+          out.set(msg, 4);
+          return out;
+        }
+
+        async function generateSamplePhotoFile() {
+          const canvas = document.createElement('canvas');
+          canvas.width = 1200;
+          canvas.height = 800;
+          const ctx = canvas.getContext('2d');
+
+          // Sky gradient (golden hour dusk)
+          const sky = ctx.createLinearGradient(0, 0, 0, 560);
+          sky.addColorStop(0, '#0f172a');
+          sky.addColorStop(0.45, '#334155');
+          sky.addColorStop(0.78, '#b45309');
+          sky.addColorStop(1, '#f59e0b');
+          ctx.fillStyle = sky;
+          ctx.fillRect(0, 0, 1200, 800);
+
+          // Sun disc glow
+          const sun = ctx.createRadialGradient(840, 440, 12, 840, 440, 260);
+          sun.addColorStop(0, 'rgba(254, 243, 199, 0.95)');
+          sun.addColorStop(0.25, 'rgba(251, 191, 36, 0.45)');
+          sun.addColorStop(1, 'rgba(251, 191, 36, 0)');
+          ctx.fillStyle = sun;
+          ctx.fillRect(500, 140, 680, 560);
+
+          // Distant mountain ridge
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath();
+          ctx.moveTo(0, 540);
+          ctx.lineTo(220, 440);
+          ctx.lineTo(440, 495);
+          ctx.lineTo(680, 415);
+          ctx.lineTo(950, 485);
+          ctx.lineTo(1200, 430);
+          ctx.lineTo(1200, 800);
+          ctx.lineTo(0, 800);
+          ctx.closePath();
+          ctx.fill();
+
+          // Foreground bay water
+          const water = ctx.createLinearGradient(0, 535, 0, 800);
+          water.addColorStop(0, '#0f172a');
+          water.addColorStop(1, '#020617');
+          ctx.fillStyle = water;
+          ctx.fillRect(0, 540, 1200, 260);
+
+          // Water sun shimmer lines
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+          for (let i = 0; i < 14; i++) {
+            const y = 558 + i * 16;
+            const w = 180 - i * 9;
+            ctx.fillRect(840 - w / 2, y, w, 2);
+          }
+
+          // Foreground ridge silhouette
+          ctx.fillStyle = '#090d16';
+          ctx.beginPath();
+          ctx.moveTo(0, 640);
+          ctx.quadraticCurveTo(260, 580, 520, 665);
+          ctx.lineTo(520, 800);
+          ctx.lineTo(0, 800);
+          ctx.closePath();
+          ctx.fill();
+
+          const baseBlob = await new Promise((resolve) =>
+            canvas.toBlob(resolve, 'image/jpeg', 0.92)
+          );
+          const baseBytes = new Uint8Array(await baseBlob.arrayBuffer());
+
+          // Locate end of APP0 (if present right after SOI) to insert metadata cleanly
+          let insertOffset = 2;
+          if (baseBytes[2] === 0xff && baseBytes[3] === 0xe0) {
+            const app0Len = new DataView(baseBytes.buffer).getUint16(4, false);
+            insertOffset = 4 + app0Len;
+          }
+
+          const head = baseBytes.subarray(0, insertOffset);
+          const tail = baseBytes.subarray(insertOffset);
+          const injected = concatUint8Arrays([
+            head,
+            buildMockApp1ExifSegment(),
+            buildMockApp1XmpSegment(),
+            buildMockApp13IptcSegment(),
+            buildMockApp2IccSegment(),
+            buildMockComSegment(),
+            tail,
+          ]);
+
+          return new File([injected], 'sample_bay_trail_photo.jpg', {
+            type: 'image/jpeg',
+            lastModified: Date.now(),
+          });
+        }
+
+        // =========================================================================
+        // 7. Application State & UI Controller
+        // =========================================================================
+        const state = {
+          items: [], // { id, name, originalBytes, originalSize, result, verifiedClean, thumbUrl, cleanUrl, error }
+          selectedId: null,
+          activeTab: 'metadata', // 'metadata' | 'segments'
+          preserveColorAndOrientation: true,
+        };
+
+        const els = {
+          dropzone: document.getElementById('dropzone'),
+          fileInput: document.getElementById('fileInput'),
+          browseBtn: document.getElementById('browseBtn'),
+          sampleBtn: document.getElementById('sampleBtn'),
+          preserveToggle: document.getElementById('preserveToggle'),
+          errorBanner: document.getElementById('errorBanner'),
+          errorMessage: document.getElementById('errorMessage'),
+          dismissErrorBtn: document.getElementById('dismissErrorBtn'),
+          workspace: document.getElementById('workspace'),
+          summaryStats: document.getElementById('summaryStats'),
+          addMoreBtn: document.getElementById('addMoreBtn'),
+          cleanAllBtn: document.getElementById('cleanAllBtn'),
+          clearAllBtn: document.getElementById('clearAllBtn'),
+          downloadAllBtn: document.getElementById('downloadAllBtn'),
+          queueCount: document.getElementById('queueCount'),
+          fileList: document.getElementById('fileList'),
+          inspectorContent: document.getElementById('inspectorContent'),
+        };
+
+        function formatShortExt(format) {
+          if (format === 'JPEG') return 'JPG';
+          return format || 'IMG';
+        }
+
+        function showError(msg) {
+          els.errorMessage.textContent = msg;
+          els.errorBanner.classList.add('is-visible');
+        }
+
+        function hideError() {
+          els.errorBanner.classList.remove('is-visible');
+        }
+
+        function processBufferForItem(bytes, fileName, preserve) {
+          const fmt = detectFormat(bytes, fileName);
+          if (fmt === 'jpeg') return processJpeg(bytes, preserve);
+          if (fmt === 'png') return processPng(bytes, preserve);
+          if (fmt === 'webp') return processWebp(bytes, preserve);
+          throw new Error(
+            fmt.startsWith('invalid-')
+              ? `File "${fileName}" does not match valid ${fmt.replace('invalid-', '').toUpperCase()} binary headers.`
+              : `Unsupported format for "${fileName}". Please upload JPEG, PNG, or WebP images.`
+          );
+        }
+
+        function buildCleanFilename(originalName) {
+          const dot = originalName.lastIndexOf('.');
+          if (dot === -1) return originalName + '_clean';
+          return originalName.slice(0, dot) + '_clean' + originalName.slice(dot);
+        }
+
+        function triggerDownload(blob, filename) {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+        }
+
+        async function handleFiles(fileList) {
+          hideError();
+          const files = Array.from(fileList || []);
+          if (!files.length) return;
+
+          const errors = [];
+          let firstNewId = null;
+
+          for (const file of files) {
+            try {
+              const buffer = await file.arrayBuffer();
+              const originalBytes = new Uint8Array(buffer);
+              const result = processBufferForItem(
+                originalBytes,
+                file.name,
+                state.preserveColorAndOrientation
+              );
+              const cleanBlob = new Blob([result.cleanBytes], { type: result.mime });
+              const verifiedClean = await verifyCleanBlob(cleanBlob, result.format);
+              const cleanUrl = URL.createObjectURL(cleanBlob);
+              const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random());
+
+              if (!firstNewId) firstNewId = id;
+              state.items.push({
+                id,
+                name: file.name,
+                originalBytes,
+                originalSize: originalBytes.length,
+                result,
+                verifiedClean,
+                cleanBlob,
+                cleanUrl,
+              });
+            } catch (err) {
+              errors.push(err.message || `Could not process ${file.name}.`);
+            }
+          }
+
+          if (errors.length) {
+            showError(errors.join(' '));
+          }
+
+          if (firstNewId) {
+            state.selectedId = firstNewId;
+          }
+          render();
+        }
+
+        async function reprocessAllItems() {
+          for (const item of state.items) {
+            if (item.cleanUrl) URL.revokeObjectURL(item.cleanUrl);
+            const result = processBufferForItem(
+              item.originalBytes,
+              item.name,
+              state.preserveColorAndOrientation
+            );
+            const cleanBlob = new Blob([result.cleanBytes], { type: result.mime });
+            const verifiedClean = await verifyCleanBlob(cleanBlob, result.format);
+            item.result = result;
+            item.verifiedClean = verifiedClean;
+            item.cleanBlob = cleanBlob;
+            item.cleanUrl = URL.createObjectURL(cleanBlob);
+          }
+          render();
+        }
+
+        function removeItem(id) {
+          const idx = state.items.findIndex((i) => i.id === id);
+          if (idx === -1) return;
+          const [removed] = state.items.splice(idx, 1);
+          if (removed.cleanUrl) URL.revokeObjectURL(removed.cleanUrl);
+          if (state.selectedId === id) {
+            state.selectedId = state.items[0] ? state.items[0].id : null;
+          }
+          render();
+        }
+
+        function clearAll() {
+          for (const item of state.items) {
+            if (item.cleanUrl) URL.revokeObjectURL(item.cleanUrl);
+          }
+          state.items = [];
+          state.selectedId = null;
+          if (els.fileInput) els.fileInput.value = '';
+          hideError();
+          render();
+        }
+
+        function render() {
+          const hasItems = state.items.length > 0;
+          els.workspace.classList.toggle('is-visible', hasItems);
+          els.dropzone.classList.toggle('dropzone-compact', hasItems);
+
+          if (!hasItems) {
+            els.fileList.innerHTML = '';
+            els.inspectorContent.innerHTML = '';
+            return;
+          }
+
+          const totalFiles = state.items.length;
+          let totalRemoved = 0;
+          let totalTags = 0;
+          let totalCleanBytes = 0;
+          for (const item of state.items) {
+            const cSize = item.result.cleanBytes.length;
+            totalCleanBytes += cSize;
+            totalRemoved += Math.max(0, item.originalSize - cSize);
+            totalTags += item.result.fields.length;
+          }
+
+          els.queueCount.textContent = `${totalFiles} ${totalFiles === 1 ? 'file' : 'files'}`;
+          els.summaryStats.innerHTML = `
+            <strong>${totalFiles} ${totalFiles === 1 ? 'photo' : 'photos'} cleaned</strong>
+            <span class="sep" aria-hidden="true">·</span>
+            <span class="mono-num">${formatBytes(totalRemoved)} metadata removed</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span class="mono-num">${totalTags} ${totalTags === 1 ? 'tag' : 'tags'} stripped</span>
+          `;
+
+          els.downloadAllBtn.textContent = `Download All as ZIP (${formatBytes(totalCleanBytes)})`;
+
+          renderFileList();
+          renderInspector();
+        }
+
+        function renderFileList() {
+          els.fileList.innerHTML = state.items
+            .map((item) => {
+              const isSelected = item.id === state.selectedId;
+              const cleanSize = item.result.cleanBytes.length;
+              const diff = Math.max(0, item.originalSize - cleanSize);
+              const dims =
+                item.result.width && item.result.height
+                  ? `${item.result.width}×${item.result.height}`
+                  : item.result.format;
+              const extLabel = formatShortExt(item.result.format);
+              const privacyTagCount = item.result.fields.filter((f) => f.isHighRisk).length || item.result.fields.length;
+              const badgeText =
+                privacyTagCount > 0
+                  ? `${privacyTagCount} ${privacyTagCount === 1 ? 'Tag' : 'Tags'} → ✅ Cleaned`
+                  : `0 Tags → ✅ Cleaned`;
+              const badgeClass = privacyTagCount > 0 || diff > 0 ? 'queue-status-badge' : 'queue-status-badge is-neutral';
+
+              return `
+                <li
+                  class="file-item ${isSelected ? 'is-selected' : ''}"
+                  data-id="${escapeHtml(item.id)}"
+                  role="button"
+                  tabindex="0"
+                  aria-current="${isSelected ? 'true' : 'false'}"
+                >
+                  <div class="file-item-top">
+                    <img
+                      class="file-thumb"
+                      src="${item.cleanUrl}"
+                      alt="${escapeHtml(item.name)} preview"
+                    />
+                    <div class="file-info">
+                      <div class="file-name">${escapeHtml(item.name)}</div>
+                      <div class="file-sub">${escapeHtml(item.result.format)} · ${escapeHtml(dims)} · ${formatBytes(item.originalSize)} → ${formatBytes(cleanSize)}</div>
+                    </div>
+                    <div class="file-item-actions">
+                      <button
+                        type="button"
+                        class="icon-btn"
+                        data-action="remove"
+                        data-id="${escapeHtml(item.id)}"
+                        title="Remove from list"
+                        aria-label="Remove ${escapeHtml(item.name)}"
+                      >
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <line x1="18" y1="6" x2="6" y2="18"/>
+                          <line x1="6" y1="6" x2="18" y2="18"/>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="file-item-bottom">
+                    <span class="${badgeClass}">${escapeHtml(badgeText)}</span>
+                    <button
+                      type="button"
+                      class="btn btn-teal btn-sm"
+                      data-action="download"
+                      data-id="${escapeHtml(item.id)}"
+                      aria-label="Download clean ${escapeHtml(item.name)}"
+                    >
+                      Download Clean ${escapeHtml(extLabel)} (${formatBytes(cleanSize)})
+                    </button>
+                  </div>
+                </li>
+              `;
+            })
+            .join('');
+        }
+
+        function renderInspector() {
+          const item = state.items.find((i) => i.id === state.selectedId) || state.items[0];
+          if (!item) {
+            els.inspectorContent.innerHTML = '';
+            return;
+          }
+
+          const { result, verifiedClean } = item;
+          const cleanSize = result.cleanBytes.length;
+          const removedBytes = Math.max(0, item.originalSize - cleanSize);
+          const dims =
+            result.width && result.height
+              ? `${result.width} × ${result.height} px`
+              : 'Dimensions preserved';
+
+          const personalTagsRemaining = verifiedClean.fields.filter(
+            (f) => !(f.key === 'Orientation' && state.preserveColorAndOrientation)
+          ).length;
+
+          const highRiskCount = result.fields.filter((f) => f.isHighRisk).length;
+          const preservedNotes = [];
+          if (result.hasIccPreserved) preservedNotes.push('ICC color profile preserved');
+          if (result.preservedOrientation > 1 && state.preserveColorAndOrientation) {
+            preservedNotes.push(`Orientation (${result.preservedOrientation}) preserved`);
+          }
+          preservedNotes.push('Zero canvas re-encoding');
+
+          const isVerifiedClean = personalTagsRemaining === 0 && !verifiedClean.hasGps;
+
+          let bodyHtml = '';
+          if (state.activeTab === 'metadata') {
+            bodyHtml = renderMetadataTab(result);
+          } else {
+            bodyHtml = renderSegmentsTab(result.segments);
+          }
+
+          els.inspectorContent.innerHTML = `
+            <div class="inspector-head">
+              <div class="inspector-file-meta">
+                <h2 class="inspector-filename">${escapeHtml(item.name)}</h2>
+                <div class="inspector-metrics">
+                  <span>${escapeHtml(result.format)}</span>
+                  <span class="sep" aria-hidden="true">·</span>
+                  <span class="mono-num">${escapeHtml(dims)}</span>
+                  <span class="sep" aria-hidden="true">·</span>
+                  <span class="mono-num">${formatBytes(item.originalSize)} → ${formatBytes(cleanSize)}</span>
+                  <span class="sep" aria-hidden="true">·</span>
+                  <span class="mono-num">−${formatBytes(removedBytes)}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="btn btn-teal btn-sm"
+                id="inspectorDownloadBtn"
+              >
+                Download Clean ${escapeHtml(formatShortExt(result.format))} (${formatBytes(cleanSize)})
+              </button>
+            </div>
+
+            <div class="preview-row">
+              <img class="preview-img" src="${item.cleanUrl}" alt="Cleaned output preview of ${escapeHtml(item.name)}" />
+              <div class="preview-details">
+                <strong>Before vs. After Verification:</strong> Re-scanned the cleaned output Blob directly in memory.
+                ${escapeHtml(preservedNotes.join(' · '))}.
+              </div>
+            </div>
+
+            <div class="ba-card" aria-label="Before and After Comparison">
+              <div class="ba-col">
+                <div class="ba-col-label">
+                  <span>Before Cleaning · Found Hidden Data</span>
+                  ${
+                    result.hasGps
+                      ? '<span class="risk-badge risk-badge-high">Privacy Risk</span>'
+                      : '<span class="safe-badge">No GPS Data Found</span>'
+                  }
+                </div>
+                <div class="ba-size-row">
+                  <span class="ba-size-num">${formatBytes(item.originalSize)}</span>
+                  <span class="ba-meta-line mono-num">${result.fields.length} ${result.fields.length === 1 ? 'tag' : 'tags'} found</span>
+                </div>
+                <div class="ba-meta-line">
+                  ${
+                    result.fields.length > 0
+                      ? `${highRiskCount} high-risk privacy ${highRiskCount === 1 ? 'field' : 'fields'} detected`
+                      : 'No hidden EXIF, GPS, or text metadata detected'
+                  }
+                </div>
+              </div>
+
+              <div class="ba-col ba-col-after">
+                <div class="ba-col-label">
+                  <span>After Cleaning · Cleaned Output Blob</span>
+                </div>
+                <div class="ba-size-row">
+                  <span class="ba-size-num">${formatBytes(cleanSize)}</span>
+                  <span class="ba-size-delta">−${formatBytes(removedBytes)} stripped</span>
+                </div>
+                ${
+                  isVerifiedClean
+                    ? '<div class="verified-badge">✅ Verified Clean: 0 Metadata Tags Remaining</div>'
+                    : `<div class="risk-badge risk-badge-high">${personalTagsRemaining} tags remaining</div>`
+                }
+              </div>
+            </div>
+
+            <div class="inspector-tabs-bar">
+              <div class="segmented-control" role="tablist" aria-label="Inspection View">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="${state.activeTab === 'metadata'}"
+                  class="segmented-btn ${state.activeTab === 'metadata' ? 'is-active' : ''}"
+                  data-tab="metadata"
+                >
+                  Found Hidden Data (${result.fields.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="${state.activeTab === 'segments'}"
+                  class="segmented-btn ${state.activeTab === 'segments' ? 'is-active' : ''}"
+                  data-tab="segments"
+                >
+                  Binary Segments (${result.segments.length})
+                </button>
+              </div>
+            </div>
+
+            <div class="inspector-body">${bodyHtml}</div>
+          `;
+
+          document.getElementById('inspectorDownloadBtn').addEventListener('click', () => {
+            triggerDownload(item.cleanBlob, buildCleanFilename(item.name));
+          });
+
+          els.inspectorContent.querySelectorAll('[data-tab]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.activeTab = btn.getAttribute('data-tab');
+              renderInspector();
+            });
+          });
+        }
+
+        function renderMetadataTab(result) {
+          const { fields, gpsCoords, hasGps } = result;
+
+          const gpsRows = fields.filter((f) => f.category === 'gps');
+          const mapLinkHtml = gpsCoords
+            ? `<a class="map-link" href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(gpsCoords.lat.toFixed(6))}&amp;mlon=${encodeURIComponent(gpsCoords.lon.toFixed(6))}#map=15/${encodeURIComponent(gpsCoords.lat.toFixed(6))}/${encodeURIComponent(gpsCoords.lon.toFixed(6))}" target="_blank" rel="noopener noreferrer">View on Map ↗</a>`
+            : '';
+
+          const gpsSectionHtml = `
+            <div class="meta-section">
+              <h3 class="meta-section-title">
+                <span>📍 GPS Location</span>
+                ${
+                  hasGps
+                    ? `<span>${mapLinkHtml}</span>`
+                    : '<span class="safe-badge">No GPS Data Found</span>'
+                }
+              </h3>
+              ${
+                gpsRows.length > 0
+                  ? `
+                    <table class="meta-table">
+                      <tbody>
+                        ${gpsRows
+                          .map(
+                            (row) => `
+                          <tr>
+                            <th>
+                              ${escapeHtml(row.key)}
+                              <span style="color:#94a3b8;font-weight:400;">(${escapeHtml(row.source)})</span>
+                              <span class="risk-badge risk-badge-high">Privacy Risk</span>
+                            </th>
+                            <td class="${row.isNumeric ? 'mono-val' : ''}">${escapeHtml(row.value)}</td>
+                          </tr>
+                        `
+                          )
+                          .join('')}
+                      </tbody>
+                    </table>
+                  `
+                  : `
+                    <div class="gps-safe-box">
+                      <span>No embedded GPS coordinates, altitude, or location tags were found in this image.</span>
+                    </div>
+                  `
+              }
+            </div>
+          `;
+
+          const otherGroups = [
+            { id: 'camera', title: '📷 Camera & Lens' },
+            { id: 'software', title: '🕒 Date & Software' },
+            { id: 'author', title: 'Author, Copyright & Embedded Text' },
+            { id: 'technical', title: 'Display & Color Settings' },
+          ];
+
+          const otherSectionsHtml = otherGroups
+            .map((grp) => {
+              const rows = fields.filter((f) => f.category === grp.id);
+              if (!rows.length) return '';
+              return `
+                <div class="meta-section">
+                  <h3 class="meta-section-title">
+                    <span>${escapeHtml(grp.title)}</span>
+                    <span class="mono-num">${rows.length} ${rows.length === 1 ? 'field' : 'fields'}</span>
+                  </h3>
+                  <table class="meta-table">
+                    <tbody>
+                      ${rows
+                        .map(
+                          (row) => `
+                        <tr>
+                          <th>
+                            ${escapeHtml(row.key)}
+                            <span style="color:#94a3b8;font-weight:400;">(${escapeHtml(row.source)})</span>
+                            ${row.isHighRisk ? '<span class="risk-badge">Privacy Risk</span>' : ''}
+                          </th>
+                          <td class="${row.isNumeric ? 'mono-val' : ''}">${escapeHtml(row.value)}</td>
+                        </tr>
+                      `
+                        )
+                        .join('')}
+                    </tbody>
+                  </table>
+                </div>
+              `;
+            })
+            .join('');
+
+          if (!fields.length) {
+            return (
+              gpsSectionHtml +
+              `
+              <div class="empty-inspector">
+                <strong>No Other Hidden Metadata Found</strong>
+                This image contains no EXIF camera tags, timestamps, software identifiers, IPTC, XMP, or embedded text.
+              </div>
+            `
+            );
+          }
+
+          return gpsSectionHtml + otherSectionsHtml;
+        }
+
+        function renderSegmentsTab(segments) {
+          if (!segments.length) return '';
+          const actionLabels = {
+            removed: ['Removed', 'chunk-action-removed'],
+            kept: ['Preserved', 'chunk-action-kept'],
+            rewritten: ['Orientation Only', 'chunk-action-rewritten'],
+          };
+          return `
+            <div class="meta-section">
+              <div class="table-scroll">
+                <table class="meta-table chunk-table">
+                  <thead>
+                    <tr>
+                      <th>Offset</th>
+                      <th>Segment / Chunk</th>
+                      <th>Size</th>
+                      <th>Action</th>
+                      <th>Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${segments
+                      .map((seg) => {
+                        const [label, cls] = actionLabels[seg.action] || ['Kept', 'chunk-action-kept'];
+                        return `
+                          <tr>
+                            <td class="mono-val">0x${seg.offset.toString(16).toUpperCase().padStart(4, '0')}</td>
+                            <td><strong>${escapeHtml(seg.name)}</strong></td>
+                            <td class="mono-val">${formatBytes(seg.size)}</td>
+                            <td class="${cls}">${escapeHtml(label)}</td>
+                            <td>${escapeHtml(seg.detail)}</td>
+                          </tr>
+                        `;
+                      })
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `;
+        }
+
+        // =========================================================================
+        // 8. Event Listeners
+        // =========================================================================
+        els.browseBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          els.fileInput.click();
+        });
+
+        els.addMoreBtn.addEventListener('click', () => {
+          els.fileInput.click();
+        });
+
+        els.dropzone.addEventListener('click', (e) => {
+          if (e.target.closest('button')) return;
+          els.fileInput.click();
+        });
+
+        els.dropzone.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            if (e.target.closest('button')) return;
+            e.preventDefault();
+            els.fileInput.click();
+          }
+        });
+
+        els.fileInput.addEventListener('change', (e) => {
+          if (e.target.files && e.target.files.length) {
+            handleFiles(e.target.files);
+            e.target.value = '';
+          }
+        });
+
+        ['dragenter', 'dragover'].forEach((evt) => {
+          els.dropzone.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            els.dropzone.classList.add('is-dragover');
+          });
+        });
+
+        ['dragleave', 'drop'].forEach((evt) => {
+          els.dropzone.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (evt === 'dragleave' && els.dropzone.contains(e.relatedTarget)) return;
+            els.dropzone.classList.remove('is-dragover');
+          });
+        });
+
+        els.dropzone.addEventListener('drop', (e) => {
+          if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+            handleFiles(e.dataTransfer.files);
+          }
+        });
+
+        // Allow pasting an image from clipboard
+        window.addEventListener('paste', (e) => {
+          if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length) {
+            handleFiles(e.clipboardData.files);
+          }
+        });
+
+        els.sampleBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          els.sampleBtn.disabled = true;
+          const prevText = els.sampleBtn.textContent;
+          els.sampleBtn.textContent = 'Generating Sample…';
+          try {
+            const sampleFile = await generateSamplePhotoFile();
+            await handleFiles([sampleFile]);
+          } catch (err) {
+            showError('Could not generate sample photo: ' + (err.message || 'Unknown error'));
+          } finally {
+            els.sampleBtn.disabled = false;
+            els.sampleBtn.textContent = prevText;
+          }
+        });
+
+        els.preserveToggle.addEventListener('change', () => {
+          state.preserveColorAndOrientation = els.preserveToggle.checked;
+          if (state.items.length > 0) {
+            reprocessAllItems();
+          }
+        });
+
+        els.cleanAllBtn.addEventListener('click', async () => {
+          if (state.items.length === 0) return;
+          els.cleanAllBtn.disabled = true;
+          els.cleanAllBtn.textContent = 'Cleaning…';
+          try {
+            await reprocessAllItems();
+            els.cleanAllBtn.textContent = '✅ All Photos Cleaned';
+            setTimeout(() => {
+              els.cleanAllBtn.textContent = 'Clean All Photos';
+            }, 1800);
+          } catch (err) {
+            showError('Batch cleaning error: ' + (err.message || 'Unknown error'));
+            els.cleanAllBtn.textContent = 'Clean All Photos';
+          } finally {
+            els.cleanAllBtn.disabled = false;
+          }
+        });
+
+        els.clearAllBtn.addEventListener('click', clearAll);
+
+        els.downloadAllBtn.addEventListener('click', async () => {
+          if (state.items.length === 0) return;
+          els.downloadAllBtn.disabled = true;
+          const prevLabel = els.downloadAllBtn.textContent;
+          els.downloadAllBtn.textContent = 'Creating ZIP…';
+          try {
+            const usedNames = new Set();
+            const entries = state.items.map((item) => {
+              let name = buildCleanFilename(item.name);
+              let counter = 2;
+              while (usedNames.has(name)) {
+                const dot = name.lastIndexOf('.');
+                name =
+                  dot === -1
+                    ? `${name}_${counter}`
+                    : `${name.slice(0, dot)}_${counter}${name.slice(dot)}`;
+                counter++;
+              }
+              usedNames.add(name);
+              return { name, bytes: item.result.cleanBytes, blob: item.cleanBlob };
+            });
+
+            let zipBlob;
+            if (typeof window.JSZip !== 'undefined') {
+              const zip = new window.JSZip();
+              for (const entry of entries) {
+                zip.file(entry.name, entry.blob);
+              }
+              zipBlob = await zip.generateAsync({ type: 'blob' });
+            } else {
+              zipBlob = buildZipBlob(entries);
+            }
+            triggerDownload(zipBlob, 'cleaned_photos.zip');
+          } catch (err) {
+            showError('Could not create ZIP archive: ' + (err.message || 'Unknown error'));
+          } finally {
+            els.downloadAllBtn.disabled = false;
+            els.downloadAllBtn.textContent = prevLabel;
+          }
+        });
+
+        els.dismissErrorBtn.addEventListener('click', hideError);
+
+        els.fileList.addEventListener('click', (e) => {
+          const actionBtn = e.target.closest('[data-action]');
+          if (actionBtn) {
+            e.stopPropagation();
+            const action = actionBtn.getAttribute('data-action');
+            const id = actionBtn.getAttribute('data-id');
+            if (action === 'remove') {
+              removeItem(id);
+            } else if (action === 'download') {
+              const item = state.items.find((i) => i.id === id);
+              if (item) triggerDownload(item.cleanBlob, buildCleanFilename(item.name));
+            }
+            return;
+          }
+          const li = e.target.closest('.file-item');
+          if (li) {
+            state.selectedId = li.getAttribute('data-id');
+            renderFileList();
+            renderInspector();
+          }
+        });
+
+        els.fileList.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            const li = e.target.closest('.file-item');
+            if (li && !e.target.closest('button')) {
+              e.preventDefault();
+              state.selectedId = li.getAttribute('data-id');
+              renderFileList();
+              renderInspector();
+            }
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
